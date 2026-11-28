@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BarChart3, BookOpenText, CalendarClock, ChevronsUpDown, CircleHelp, CreditCard,
-  Command, ContactRound, LayoutDashboard, Mail, Menu, Moon, PenSquare, Search, Target,
+  Command, ContactRound, LayoutDashboard, Mail, MailCheck, Menu, Moon, PenSquare, Search, Target,
   Send, Settings2, UsersRound, X, Sun, Shield,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -17,6 +17,7 @@ const primary = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Campaigns", href: "/campaigns", icon: Send },
   { label: "Contacts", href: "/contacts", icon: ContactRound },
+  { label: "Verify emails", href: "/verify", icon: MailCheck },
   { label: "Prospecting", href: "/leads", icon: Target },
   { label: "Audiences", href: "/audiences", icon: UsersRound },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
@@ -183,6 +184,7 @@ function pageTitle(pathname: string) {
   if (pathname.startsWith("/campaigns/new")) return "New campaign";
   if (pathname.startsWith("/campaigns")) return "Campaigns";
   if (pathname.startsWith("/contacts")) return "Contacts";
+  if (pathname.startsWith("/verify")) return "Verify emails";
   if (pathname.startsWith("/leads")) return "Prospecting";
   if (pathname.startsWith("/audiences")) return "Audiences";
   if (pathname.startsWith("/analytics")) return "Analytics";

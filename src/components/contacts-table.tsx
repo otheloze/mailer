@@ -1,10 +1,11 @@
 "use client";
 
 import { ChangeEvent, useMemo, useRef, useState } from "react";
-import { Download, ListPlus, LoaderCircle, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { Download, ListPlus, LoaderCircle, MailCheck, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
 import { DESKTOP_MAX_BULK_CONTACTS, useIsDesktopApp } from "@/lib/desktop-app";
 import { extractEmails } from "@/lib/email-list";
+import type { EmailCheck, EmailVerdict } from "@/lib/email-check";
 
 // The desktop app loads and shows contacts in bigger pages than the website.
 const WEB_PAGE_SIZE = 100;
@@ -14,6 +15,7 @@ const ROW_RENDER_STEP = 500;
 type ContactEmail = { id: string; email: string; status: string; consent_at: string | null; consent_source: string | null; is_primary: boolean };
 type Contact = { id: string; email: string; first_name: string | null; last_name: string | null; status: string; tags: string[]; created_at: string; audience_id: string | null; consent_at?: string | null; consent_source?: string | null; contact_emails?: ContactEmail[] };
 type Audience = { id: string; name: string };
+type VerifyResult = EmailCheck & { contactId: string };
 
 export function ContactsTable({ contacts: initial, totalCount: initialCount, audiences }: { contacts: Contact[]; totalCount: number; audiences: Audience[] }) {
   const [contacts, setContacts] = useState(initial);
@@ -35,6 +37,8 @@ export function ContactsTable({ contacts: initial, totalCount: initialCount, aud
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [selectingAll, setSelectingAll] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [verifyIds, setVerifyIds] = useState<string[] | null>(null);
+  const [checks, setChecks] = useState<Map<string, EmailCheck>>(() => new Map());
   const filtered = useMemo(() => contacts.filter((contact) => {
     const addresses = contact.contact_emails?.length ? contact.contact_emails : [{ email: contact.email, status: contact.status }];
     const matchesText = `${addresses.map((item) => item.email).join(" ")} ${contact.first_name ?? ""} ${contact.last_name ?? ""} ${contact.tags.join(" ")}`.toLowerCase().includes(query.toLowerCase());
@@ -104,14 +108,18 @@ export function ContactsTable({ contacts: initial, totalCount: initialCount, aud
   function toggleOne(id: string) {
     setSelected((previous) => { const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   }
-  async function selectEverything(thenDelete = false) {
+  async function selectEverything(then?: "delete" | "verify") {
     setSelectingAll(true); setNotice("");
     try {
       const response = await fetch("/api/contacts/ids");
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not select every contact.");
+      if (then === "verify") {
+        if (result.ids.length) setVerifyIds(result.ids); else setNotice("There are no contacts to verify.");
+        return;
+      }
       setSelected(new Set(result.ids as string[]));
-      if (thenDelete && result.ids.length) setDeleteOpen(true);
+      if (then === "delete" && result.ids.length) setDeleteOpen(true);
       if (!result.ids.length) setNotice("There are no contacts to delete.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not select every contact."); }
     finally { setSelectingAll(false); }
@@ -166,7 +174,8 @@ export function ContactsTable({ contacts: initial, totalCount: initialCount, aud
         <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-medium hover:bg-[#fafaf8] dark:border-[#30302d] dark:hover:bg-[#222220]"><Upload size={14} /> Import CSV<input type="file" accept=".csv,text/csv" className="hidden" onChange={importCsv} disabled={busy} /></label>
         <button onClick={() => void exportCsv()} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-medium hover:bg-[#fafaf8] dark:border-[#30302d] dark:hover:bg-[#222220]"><Download size={14} /> Export all</button>
         {desktop && <button onClick={() => setBulkOpen(true)} disabled={busy} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#bfd3fb] bg-[#eef3ff] px-3 text-xs font-medium text-[#1e40af] hover:bg-[#e0eaff] disabled:opacity-50 dark:border-[#2a3a60] dark:bg-[#1a2440] dark:text-[#bcd0ff]"><ListPlus size={14} /> Bulk add</button>}
-        <button onClick={() => void selectEverything(true)} disabled={busy || selectingAll || totalCount === 0} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-[#5a2a26] dark:text-[#f0a49c] dark:hover:bg-[#35201e]">{selectingAll ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />} Delete all</button>
+        <button onClick={() => void selectEverything("delete")} disabled={busy || selectingAll || totalCount === 0} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-[#5a2a26] dark:text-[#f0a49c] dark:hover:bg-[#35201e]">{selectingAll ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />} Delete all</button>
+        <button onClick={() => { if (selected.size) setVerifyIds([...selected]); else void selectEverything("verify"); }} disabled={busy || selectingAll || totalCount === 0} title="Free check: address format and whether the domain can receive email" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-medium hover:bg-[#fafaf8] disabled:opacity-50 dark:border-[#30302d] dark:hover:bg-[#222220]"><MailCheck size={14} /> {selected.size ? `Verify ${formatNumber(selected.size)}` : "Verify emails"}</button>
         <button onClick={() => setModal(true)} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-3 text-xs font-medium text-white hover:bg-[#1e40af]"><Plus size={14} /> Add contact</button>
       </div>
     </div>
@@ -188,7 +197,7 @@ export function ContactsTable({ contacts: initial, totalCount: initialCount, aud
             }];
             const statuses = [...new Set(addresses.map((address) => address.status))];
             const overallStatus = statuses.length > 1 ? "mixed" : statuses[0] ?? contact.status;
-            return <tr key={contact.id} className={`transition hover:bg-[#fcfcfb] dark:hover:bg-[#1b1b19] ${selected.has(contact.id) ? "bg-[#f5f8ff] dark:bg-[#1a2033]" : ""}`}><td className="w-10 py-3 pl-5 align-top"><input type="checkbox" checked={selected.has(contact.id)} onChange={() => toggleOne(contact.id)} aria-label={`Select ${contact.email}`} className="mt-2.5 accent-[#1d4ed8]" /></td><td className="px-3 py-3"><div className="flex items-start gap-3"><span className="mt-1 grid size-8 shrink-0 place-items-center rounded-full bg-[#f1eee8] text-[13px] font-semibold text-[#726a58]">{(contact.first_name?.[0] ?? contact.email[0]).toUpperCase()}</span><div><div className="text-[14px] font-medium">{[contact.first_name, contact.last_name].filter(Boolean).join(" ") || "—"}</div><div className="mt-1 space-y-1">{addresses.map((address) => <div key={address.id} className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted"><span>{address.email}{address.is_primary ? " · Primary" : ""}</span><Status value={address.status} /></div>)}</div></div></div></td><td className="px-4 py-3"><Status value={overallStatus} /></td><td className="px-4 py-3 text-[13px] text-muted">{addresses.map((address) => <div key={address.id} title={address.consent_source ?? "No consent record"}>{address.consent_at ? new Date(address.consent_at).toLocaleDateString() : "—"}<div className="max-w-[120px] truncate text-[12px]">{address.consent_source || ""}</div></div>)}</td><td className="px-4 py-3 text-[14px] text-muted">{audiences.find((item) => item.id === contact.audience_id)?.name ?? "—"}</td><td className="px-4 py-3"><div className="flex gap-1">{contact.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded-md bg-[#f3f3f0] px-2 py-1 text-[13px] text-[#71716b] dark:bg-[#282826] dark:text-[#d0d0ca]">{tag}</span>)}{contact.tags.length > 3 && <span className="px-1 text-[13px] text-muted">+{contact.tags.length - 3}</span>}</div></td><td className="px-4 py-3 text-right text-[14px] text-muted">{new Date(contact.created_at).toLocaleDateString()}</td><td className="px-3 py-3"><div className="flex items-center gap-1"><button onClick={() => setEditing(contact)} aria-label={`Edit ${contact.email}`} className="rounded-md p-1.5 text-muted hover:bg-[#f1f1ee] hover:text-ink dark:hover:bg-[#282826]"><Pencil size={13} /></button><button onClick={() => void deleteContact(contact)} disabled={deletingId === contact.id} aria-label={`Delete ${contact.email}`} title="Delete contact" className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-50 dark:hover:bg-[#35201e]">{deletingId === contact.id ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}</button></div></td></tr>;
+            return <tr key={contact.id} className={`transition hover:bg-[#fcfcfb] dark:hover:bg-[#1b1b19] ${selected.has(contact.id) ? "bg-[#f5f8ff] dark:bg-[#1a2033]" : ""}`}><td className="w-10 py-3 pl-5 align-top"><input type="checkbox" checked={selected.has(contact.id)} onChange={() => toggleOne(contact.id)} aria-label={`Select ${contact.email}`} className="mt-2.5 accent-[#1d4ed8]" /></td><td className="px-3 py-3"><div className="flex items-start gap-3"><span className="mt-1 grid size-8 shrink-0 place-items-center rounded-full bg-[#f1eee8] text-[13px] font-semibold text-[#726a58]">{(contact.first_name?.[0] ?? contact.email[0]).toUpperCase()}</span><div><div className="text-[14px] font-medium">{[contact.first_name, contact.last_name].filter(Boolean).join(" ") || "—"}</div><div className="mt-1 space-y-1">{addresses.map((address) => <div key={address.id} className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted"><span>{address.email}{address.is_primary ? " · Primary" : ""}</span><Status value={address.status} />{checks.has(address.email.toLowerCase()) && <CheckBadge check={checks.get(address.email.toLowerCase())!} />}</div>)}</div></div></div></td><td className="px-4 py-3"><Status value={overallStatus} /></td><td className="px-4 py-3 text-[13px] text-muted">{addresses.map((address) => <div key={address.id} title={address.consent_source ?? "No consent record"}>{address.consent_at ? new Date(address.consent_at).toLocaleDateString() : "—"}<div className="max-w-[120px] truncate text-[12px]">{address.consent_source || ""}</div></div>)}</td><td className="px-4 py-3 text-[14px] text-muted">{audiences.find((item) => item.id === contact.audience_id)?.name ?? "—"}</td><td className="px-4 py-3"><div className="flex gap-1">{contact.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded-md bg-[#f3f3f0] px-2 py-1 text-[13px] text-[#71716b] dark:bg-[#282826] dark:text-[#d0d0ca]">{tag}</span>)}{contact.tags.length > 3 && <span className="px-1 text-[13px] text-muted">+{contact.tags.length - 3}</span>}</div></td><td className="px-4 py-3 text-right text-[14px] text-muted">{new Date(contact.created_at).toLocaleDateString()}</td><td className="px-3 py-3"><div className="flex items-center gap-1"><button onClick={() => setEditing(contact)} aria-label={`Edit ${contact.email}`} className="rounded-md p-1.5 text-muted hover:bg-[#f1f1ee] hover:text-ink dark:hover:bg-[#282826]"><Pencil size={13} /></button><button onClick={() => void deleteContact(contact)} disabled={deletingId === contact.id} aria-label={`Delete ${contact.email}`} title="Delete contact" className="rounded-md p-1.5 text-muted hover:bg-red-50 hover:text-red-700 disabled:opacity-50 dark:hover:bg-[#35201e]">{deletingId === contact.id ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}</button></div></td></tr>;
           })}
           {!filtered.length && <tr><td colSpan={8} className="px-5 py-16 text-center"><div className="text-[13px] font-medium">{contacts.length ? "No contacts match your filters" : "Your contact list is ready"}</div><div className="mt-1 text-[14px] text-muted">{contacts.length ? "Try a different search or status." : "Add a contact or import your existing subscribers."}</div></td></tr>}
         </tbody>
@@ -200,6 +209,9 @@ export function ContactsTable({ contacts: initial, totalCount: initialCount, aud
       <button disabled={busy} onClick={() => void loadMore()} className="h-8 rounded-lg border border-line px-3 text-[14px] font-medium disabled:opacity-50 dark:border-[#30302d]">{busy ? `Loading… ${formatNumber(contacts.length)} loaded` : `Load more contacts (${formatNumber(totalCount - contacts.length)} remaining)`}</button>
       {desktop && contacts.length < DESKTOP_MAX_BULK_CONTACTS && <button disabled={busy} onClick={() => void loadMore(true)} className="h-8 rounded-lg border border-[#bfd3fb] bg-[#eef3ff] px-3 text-[14px] font-medium text-[#1e40af] disabled:opacity-50 dark:border-[#2a3a60] dark:bg-[#1a2440] dark:text-[#bcd0ff]">Load all{totalCount > DESKTOP_MAX_BULK_CONTACTS ? ` (first ${formatNumber(DESKTOP_MAX_BULK_CONTACTS)})` : ""}</button>}
     </div>}
+    {verifyIds && <VerifyContactsModal ids={verifyIds} close={() => setVerifyIds(null)}
+      checked={(results) => setChecks((previous) => { const next = new Map(previous); results.forEach((item) => next.set(item.email, item)); return next; })}
+      selectContacts={(ids) => { setSelected(new Set(ids)); setVerifyIds(null); setNotice(`Selected ${formatNumber(ids.length)} contact${ids.length === 1 ? "" : "s"} with undeliverable addresses. Review them, then use Delete selected to remove them.`); }} />}
     {deleteOpen && <DeleteContactsModal ids={[...selected]} close={() => setDeleteOpen(false)} removed={removeDeleted} finished={(summary) => setNotice(summary)} />}
     {bulkOpen && <BulkAddModal audiences={audiences} close={() => setBulkOpen(false)} added={(created, summary) => { setContacts((previous) => [...created, ...previous]); setTotalCount((total) => total + created.length); setLoadedOffset((offset) => offset + created.length); setNotice(summary); }} />}
     {modal && <ContactModal audiences={audiences} close={() => setModal(false)} created={(contact, warning) => { setContacts((previous) => [contact, ...previous]); setTotalCount((total) => total + 1); setLoadedOffset((offset) => offset + 1); setNotice(warning ?? "Contact added."); setModal(false); }} />}
@@ -387,6 +399,90 @@ function DeleteContactsModal({ ids, close, removed, finished }: { ids: string[];
         {running ? <button type="button" onClick={() => { cancelled.current = true; }} className="h-9 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600">Stop</button>
           : <button type="button" onClick={close} className="h-9 rounded-lg border border-line px-3 text-xs font-medium dark:border-[#30302d]">{progress ? "Close" : "Cancel"}</button>}
         {!progress && <button type="button" onClick={() => void start()} disabled={needsTyping && typed.trim() !== "DELETE"} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-4 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"><Trash2 size={13} /> Delete {formatNumber(ids.length)}</button>}
+      </div>
+    </div>
+  </div>;
+}
+
+const VERIFY_CHUNK = 100;
+const VERDICTS: EmailVerdict[] = ["ok", "risky", "invalid", "unknown"];
+const VERDICT_LABELS: Record<EmailVerdict, string> = { ok: "Looks good", risky: "Risky", invalid: "Undeliverable", unknown: "Unknown" };
+const VERDICT_COLORS: Record<EmailVerdict, string> = {
+  ok: "bg-[#eaf7f1] text-[#26815f] dark:bg-[#17302a] dark:text-[#8fd8b8]",
+  risky: "bg-amber-50 text-amber-800 dark:bg-[#3a2f17] dark:text-[#f0cf8a]",
+  invalid: "bg-[#fff0ef] text-[#c35a52] dark:bg-[#35201e] dark:text-[#f0a49c]",
+  unknown: "bg-[#f3f3f0] text-[#73736c] dark:bg-[#282826] dark:text-[#c8c8c2]",
+};
+
+function CheckBadge({ check }: { check: EmailCheck }) {
+  const title = `${check.reason}${check.suggestion ? ` (did you mean ${check.suggestion}?)` : ""}`;
+  return <span title={title} className={`rounded-full px-2 py-1 text-[12px] ${VERDICT_COLORS[check.verdict]}`}>{VERDICT_LABELS[check.verdict]}</span>;
+}
+
+function csvCell(value: string) {
+  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+function VerifyContactsModal({ ids, close, checked, selectContacts }: { ids: string[]; close: () => void; checked: (results: VerifyResult[]) => void; selectContacts: (ids: string[]) => void }) {
+  const [results, setResults] = useState<VerifyResult[]>([]);
+  const [done, setDone] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState("");
+  const cancelled = useRef(false);
+
+  async function start() {
+    cancelled.current = false; setError(""); setResults([]); setDone(0); setRunning(true);
+    const all: VerifyResult[] = [];
+    for (let offset = 0; offset < ids.length; offset += VERIFY_CHUNK) {
+      if (cancelled.current) break;
+      const chunk = ids.slice(offset, offset + VERIFY_CHUNK);
+      try {
+        const response = await fetch("/api/contacts/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: chunk }) });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error ?? "Could not check these contacts.");
+        all.push(...result.results); setResults([...all]); checked(result.results);
+      } catch (reason) {
+        setError(`Stopped after ${formatNumber(offset)} contacts: ${reason instanceof Error ? reason.message : "request failed."}`);
+        break;
+      }
+      setDone(Math.min(offset + chunk.length, ids.length));
+    }
+    setRunning(false);
+  }
+
+  function downloadReport() {
+    const rows = results.map((item) => [item.email, VERDICT_LABELS[item.verdict], item.reason, item.suggestion ?? ""].map(csvCell).join(","));
+    const url = URL.createObjectURL(new Blob([["email,result,reason,suggestion", ...rows].join("\n")], { type: "text/csv" }));
+    const link = document.createElement("a"); link.href = url; link.download = "mymailmarket-email-check.csv"; link.click(); URL.revokeObjectURL(url);
+  }
+
+  const counts: Record<EmailVerdict, number> = { ok: 0, risky: 0, invalid: 0, unknown: 0 };
+  results.forEach((item) => { counts[item.verdict]++; });
+  const problems = results.filter((item) => item.verdict !== "ok");
+  const badContacts = [...new Set(results.filter((item) => item.verdict === "invalid").map((item) => item.contactId))];
+  const percent = Math.round((done / ids.length) * 100);
+  const started = running || done > 0 || !!error;
+
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-black/35 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !running) close(); }}>
+    <div role="dialog" aria-modal="true" aria-labelledby="verify-contacts-title" className="w-full max-w-[560px] rounded-2xl border border-line bg-white p-5 shadow-xl dark:border-[#30302d] dark:bg-[#191918]">
+      <div className="flex items-start justify-between"><h2 id="verify-contacts-title" className="text-[16px] font-semibold">Verify {formatNumber(ids.length)} contact{ids.length === 1 ? "" : "s"}</h2><button type="button" aria-label="Close" disabled={running} onClick={close} className="rounded-md p-1 text-muted disabled:opacity-40"><X size={17} /></button></div>
+      <p className="mt-2 text-[14px] leading-6 text-muted">A free check that uses no credits. It flags addresses that are badly formatted, have a misspelled or non-existent domain, or a domain that can&apos;t receive email, plus throwaway and shared role addresses. It can&apos;t confirm that a particular mailbox exists. Nothing is changed or deleted.</p>
+      {started && <div className="mt-4">
+        <div className="flex justify-between text-[13px] text-muted tabular-nums"><span>{running ? "Checking…" : "Finished"} {formatNumber(done)} of {formatNumber(ids.length)} contacts</span><span>{percent}%</span></div>
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={ids.length} aria-valuenow={done} className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[#eef1f5] dark:bg-[#262624]"><div className="h-full rounded-full bg-[#1d4ed8] transition-[width] duration-500" style={{ width: `${percent}%` }} /></div>
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{VERDICTS.map((verdict) => <div key={verdict} className={`rounded-lg px-3 py-2 ${VERDICT_COLORS[verdict]}`}><div className="text-[16px] font-semibold tabular-nums">{formatNumber(counts[verdict])}</div><div className="text-[12px]">{VERDICT_LABELS[verdict]}</div></div>)}</div>
+        {problems.length > 0 && <ul className="mt-3 max-h-[200px] divide-y divide-line overflow-y-auto rounded-lg border border-line text-[13px] dark:divide-[#2a2a27] dark:border-[#30302d]">
+          {problems.slice(0, 300).map((item) => <li key={`${item.contactId}:${item.email}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2"><span className="break-all font-medium">{item.email}</span><CheckBadge check={item} /><span className="text-muted">{item.reason}{item.suggestion ? `: did you mean ${item.suggestion}?` : ""}</span></li>)}
+          {problems.length > 300 && <li className="px-3 py-2 text-muted">…and {formatNumber(problems.length - 300)} more. Download the report for the full list.</li>}
+        </ul>}
+      </div>}
+      {error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        {running ? <button type="button" onClick={() => { cancelled.current = true; }} className="h-9 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600">Stop</button>
+          : <button type="button" onClick={close} className="h-9 rounded-lg border border-line px-3 text-xs font-medium dark:border-[#30302d]">{started ? "Close" : "Cancel"}</button>}
+        {!running && results.length > 0 && <button type="button" onClick={downloadReport} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs font-medium dark:border-[#30302d]"><Download size={13} /> Download report</button>}
+        {!running && badContacts.length > 0 && <button type="button" onClick={() => selectContacts(badContacts)} className="h-9 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-[#5a2a26] dark:text-[#f0a49c] dark:hover:bg-[#35201e]">Select {formatNumber(badContacts.length)} undeliverable</button>}
+        {!started && <button type="button" onClick={() => void start()} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white hover:bg-[#1e40af]"><MailCheck size={13} /> Start check</button>}
       </div>
     </div>
   </div>;

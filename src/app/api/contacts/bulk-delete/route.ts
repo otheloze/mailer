@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { queueResendContactDeletion } from "@/lib/resend-cleanup";
 import { createClient } from "@/lib/supabase/server";
 import { removeAddressesFromSegment } from "@/lib/segments";
 
@@ -15,7 +16,7 @@ export async function POST(request: Request) {
   const ids = [...new Set(input.data.ids)];
 
   const { data: contacts, error: contactsError } = await supabase.from("contacts")
-    .select("id,email,audience_id,contact_emails(email,resend_contact_id)")
+    .select("id,email,status,audience_id,contact_emails(email,status,resend_contact_id)")
     .eq("user_id", user.id).in("id", ids);
   if (contactsError) return NextResponse.json({ error: contactsError.message }, { status: 500 });
   if (!contacts?.length) return NextResponse.json({ deleted: 0, deletedIds: [], failed: [] });
@@ -55,6 +56,9 @@ export async function POST(request: Request) {
   if (deletable.length) {
     const { error: deleteError } = await supabase.from("contacts").delete().eq("user_id", user.id).in("id", deletable);
     if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 500 });
+    const gone = contacts.filter((contact) => !blocked.has(contact.id)).flatMap((contact) =>
+      contact.contact_emails?.length ? contact.contact_emails : [{ email: contact.email, status: contact.status }]);
+    after(() => queueResendContactDeletion(gone, user.id));
     await supabase.from("activity_logs").insert({
       user_id: user.id, action: "contacts.deleted", entity_type: "contact", details: { count: deletable.length, bulk: true },
     });

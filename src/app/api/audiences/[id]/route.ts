@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { queueResendContactDeletion } from "@/lib/resend-cleanup";
 import { createClient } from "@/lib/supabase/server";
 import { removeSegment } from "@/lib/segments";
 import { settleFinishedCampaigns } from "@/lib/campaign-status";
@@ -37,10 +38,22 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
   let deletedContacts = 0;
   if (input.data.deleteContacts) {
+    // Note the addresses first, so their Resend contacts can be deleted once the rows are gone.
+    const addresses: { email: string; status: string }[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase.from("contact_emails")
+        .select("id,email,status,contacts!inner(user_id,audience_id)")
+        .eq("user_id", user.id).eq("contacts.user_id", user.id).eq("contacts.audience_id", id)
+        .order("id").range(from, from + 999);
+      if (error) return NextResponse.json({ error: `Could not load this audience's contacts: ${error.message}` }, { status: 500 });
+      addresses.push(...(data ?? []).map((row) => ({ email: row.email, status: row.status })));
+      if (!data || data.length < 1000) break;
+    }
     const { error: contactsError, count } = await supabase.from("contacts")
       .delete({ count: "exact" }).eq("user_id", user.id).eq("audience_id", id);
     if (contactsError) return NextResponse.json({ error: `Could not delete this audience's contacts: ${contactsError.message}` }, { status: 500 });
     deletedContacts = count ?? 0;
+    after(() => queueResendContactDeletion(addresses, user.id));
   }
 
   const { error: deleteError } = await supabase.from("audiences").delete().eq("id", id).eq("user_id", user.id);

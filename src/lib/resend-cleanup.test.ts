@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planResendCleanup } from "./resend-cleanup";
+import { pickResendDeletions, planResendCleanup } from "./resend-cleanup";
 
 const contacts = [
   { id: "1", email: "gone@example.com", unsubscribed: false },
@@ -33,5 +33,26 @@ describe("planResendCleanup", () => {
     expect(ids).not.toContain("3");
     expect(ids).not.toContain("4");
     expect(ids).not.toContain("5");
+  });
+});
+
+describe("pickResendDeletions", () => {
+  it("deletes an address no one else has, and keeps shared and opted-out ones", () => {
+    const deleted = [
+      { email: "Gone@Example.com", status: "subscribed" },
+      { email: "bounced@example.com", status: "bounced" },
+      { email: "shared@example.com", status: "subscribed" },
+      { email: "left@example.com", status: "unsubscribed" },
+      { email: "angry@example.com", status: "complained" },
+    ];
+    const remaining = [{ email: "shared@example.com", status: "unsubscribed" }];
+    expect(pickResendDeletions(deleted, remaining)).toEqual(["gone@example.com", "bounced@example.com"]);
+  });
+
+  it("keeps an address that one of the deleted rows opted out of", () => {
+    expect(pickResendDeletions([
+      { email: "a@example.com", status: "subscribed" },
+      { email: "a@example.com", status: "unsubscribed" },
+    ], [])).toEqual([]);
   });
 });

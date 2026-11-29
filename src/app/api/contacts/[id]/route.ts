@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { queueResendContactDeletion } from "@/lib/resend-cleanup";
 import { createClient } from "@/lib/supabase/server";
 import { getResend } from "@/lib/resend";
 import { removeAddressesFromSegment } from "@/lib/segments";
@@ -49,7 +50,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
 
   const { id } = await params;
   const { data: contact, error: contactError } = await supabase.from("contacts")
-    .select("id,email,resend_contact_id,audience_id,contact_emails(id,email,resend_contact_id,is_primary)")
+    .select("id,email,status,resend_contact_id,audience_id,contact_emails(id,email,status,resend_contact_id,is_primary)")
     .eq("id", id)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -79,6 +80,8 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     .eq("id", id)
     .eq("user_id", user.id);
   if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 500 });
+  const addresses = contact.contact_emails?.length ? contact.contact_emails : [{ email: contact.email, status: contact.status }];
+  after(() => queueResendContactDeletion(addresses, user.id));
 
   const { error: activityError } = await supabase.from("activity_logs").insert({
     user_id: user.id,

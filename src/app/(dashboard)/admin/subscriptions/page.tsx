@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PageHeading } from "@/components/app-shell";
 import { AdminSubscriptions } from "@/components/admin-subscriptions";
 import { AdminLeadOrders } from "@/components/admin-lead-orders";
+import { AdminResendCleanup } from "@/components/admin-resend-cleanup";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -14,5 +15,6 @@ export default async function AdminSubscriptionsPage() {
     <PageHeading eyebrow="Platform operations" title="Subscription administration" description="Manage clients, packages, payments, credit balances, and lead data orders." />
     <AdminSubscriptions />
     <AdminLeadOrders />
+    <AdminResendCleanup />
   </div>;
 }

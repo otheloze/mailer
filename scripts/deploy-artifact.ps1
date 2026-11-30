@@ -164,6 +164,9 @@ Step "Activating the new build"
 $remoteScript = @'
 set -eu
 cd "__APP_ROOT__"
+# Tells scripts/watchdog.sh a deploy is restarting the app; removed in cleanup or rollback.
+mkdir -p tmp
+touch tmp/deploy.lock
 ts=$(date -u +%Y%m%dT%H%M%SZ)
 parked=""
 if [ -d .next ]; then
@@ -274,6 +277,7 @@ if [ -n "$prev" ] && [ -d "$prev" ]; then
 else
   echo "no parked build to restore"
 fi
+rm -f tmp/deploy.lock
 '@
     Send-RemoteScript -Name "mm-rollback.sh" -Body $rollbackScript.Replace("__APP_ROOT__", $AppRoot)
     Write-Host "`n--- last entries in $AppRoot/stderr.log" -ForegroundColor Yellow
@@ -287,7 +291,7 @@ fi
 # ---------------------------------------------------------------------------
 Step "Cleaning up"
 $ErrorActionPreference = "Continue"
-& ssh -p $Port -i $keyPath $Remote "rm -f '$RemoteTgz' /tmp/mm-activate.sh /tmp/mm-recycle.sh /tmp/mm-rollback.sh; rm -rf '$AppRoot'/.next.stale-*; echo cleaned" | Out-Null
+& ssh -p $Port -i $keyPath $Remote "rm -f '$RemoteTgz' /tmp/mm-activate.sh /tmp/mm-recycle.sh /tmp/mm-rollback.sh; rm -rf '$AppRoot'/.next.stale-*; rm -f '$AppRoot/tmp/deploy.lock'; echo cleaned" | Out-Null
 if (-not $ArtifactPath -and (Test-Path $LocalTgz)) { Remove-Item $LocalTgz -Force }
 Ok "Removed remote tarball and parked builds"
 

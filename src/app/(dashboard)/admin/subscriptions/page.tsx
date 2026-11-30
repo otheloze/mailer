@@ -3,6 +3,7 @@ import { PageHeading } from "@/components/app-shell";
 import { AdminSubscriptions } from "@/components/admin-subscriptions";
 import { AdminLeadOrders } from "@/components/admin-lead-orders";
 import { AdminResendCleanup } from "@/components/admin-resend-cleanup";
+import { AdminErrors } from "@/components/admin-errors";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -16,5 +17,6 @@ export default async function AdminSubscriptionsPage() {
     <AdminSubscriptions />
     <AdminLeadOrders />
     <AdminResendCleanup />
+    <AdminErrors />
   </div>;
 }

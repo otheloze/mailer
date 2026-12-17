@@ -8,7 +8,6 @@ import {
 } from "lucide-react";
 import { composeEmailHtml, composeEmailText, composePreviewText } from "@/lib/compose-email";
 import { isSenderAllowed, normalizeSender } from "@/lib/sender-domains";
-import { useIsDesktopApp } from "@/lib/desktop-app";
 import { SendProgress } from "@/components/send-progress";
 
 type Audience = { id: string; name: string };
@@ -32,7 +31,6 @@ export function QuickCompose({ audiences, defaults, accountEmail, senderDomains,
   platformSender: string;
 }) {
   const [campaignId, setCampaignId] = useState<string | undefined>();
-  const desktop = useIsDesktopApp();
   const [audienceId, setAudienceId] = useState(audiences.length === 1 ? audiences[0].id : "");
   const [fromName, setFromName] = useState(defaults?.default_from_name ?? defaults?.company_name ?? "");
   const [fromEmail, setFromEmail] = useState(normalizeSender(defaults?.default_from_email, senderDomains, platformSender));
@@ -199,8 +197,8 @@ export function QuickCompose({ audiences, defaults, accountEmail, senderDomains,
   }
 
   if (sent) {
-    // In the desktop app an immediate send also shows live progress under the confirmation.
-    const liveProgress = desktop && !sent.scheduledAt;
+    // An immediate send also shows live progress under the confirmation.
+    const liveProgress = !sent.scheduledAt;
     return <div className={liveProgress ? "mx-auto max-w-[980px] space-y-4" : ""}><div className="mx-auto max-w-[620px] rounded-2xl border border-line bg-white p-8 text-center shadow-soft dark:border-[#2a3550] dark:bg-[#17233d]">
       <div className="mx-auto grid size-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"><CheckCircle2 size={22} /></div>
       <h1 className="mt-4 text-[22px] font-semibold tracking-[-.04em]">{sent.scheduledAt ? "Message scheduled" : "Message on its way"}</h1>

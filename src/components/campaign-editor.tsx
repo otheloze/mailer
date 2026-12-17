@@ -9,7 +9,6 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowLeft, ArrowRight, Eye, GripVertical, Image as ImageIcon, Link2, Mail, Monitor, Plus, Send, Smartphone, Trash2, Type } from "lucide-react";
 import Link from "next/link";
 import { normalizeSender } from "@/lib/sender-domains";
-import { useIsDesktopApp } from "@/lib/desktop-app";
 import { SendProgress } from "@/components/send-progress";
 
 type Block = { id: string; type: "heading" | "text" | "image" | "button" | "divider" | "columns" | "social" | "html"; content: string; url?: string; color?: string; background?: string };
@@ -49,8 +48,7 @@ export function CampaignEditor({ campaign, audiences, defaults, template, sender
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const desktop = useIsDesktopApp();
-  const showProgress = desktop && !!campaign && ["sending", "sent", "failed", "scheduled"].includes(campaign.status);
+  const showProgress = !!campaign && ["sending", "sent", "failed", "scheduled"].includes(campaign.status);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const selected = blocks.find((block) => block.id === selectedId);
   const footer = [defaults?.company_name, defaults?.email_footer].filter(Boolean).join(" · ");
@@ -104,8 +102,8 @@ export function CampaignEditor({ campaign, audiences, defaults, template, sender
       const response = await fetch(`/api/campaigns/${campaignId}/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduledAt }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not send campaign.");
       setNotice(`${result.scheduledAt ? "Campaign scheduled with Resend." : `Resend accepted the broadcast for ${result.eligibleContacts} locally subscribed contacts. Delivery will be confirmed by webhook events.`}${result.warning ? ` ${result.warning}` : ""}`);
-      // The desktop app opens the campaign so its live sending progress is visible.
-      if (!result.scheduledAt) window.location.assign(desktop ? `/campaigns/${campaignId}` : "/campaigns");
+      // Open the campaign so its live sending progress is visible.
+      if (!result.scheduledAt) window.location.assign(`/campaigns/${campaignId}`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not send campaign."); }
   }
 

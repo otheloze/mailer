@@ -3,30 +3,30 @@
 # watchdog.sh -- heal the app when the cPanel host leaves it hung, and say so.
 #
 # Run from cPanel cron every 5 minutes:
-#   */5 * * * * bash /home/jlazxdoi/api/scripts/watchdog.sh >/dev/null 2>&1
+#   */5 * * * * bash /home/hqsliljg/api/scripts/watchdog.sh >/dev/null 2>&1
 #
 # 1. Checks https://<domain>/api/health (200 and "ok":true).
 # 2. After FAIL_LIMIT failures in a row, kills the app instance and asks
 #    Passenger to start a fresh one (same recovery as deploy-artifact.ps1).
 # 3. Re-pins the Passenger pool in public_html/.htaccess if cPanel dropped it.
-# 4. Emails an alert through the Resend API when it restarts the app, while the
+# 4. Emails an alert through the server's own mail program when it restarts the app, while the
 #    app stays down (at most hourly), and when it recovers.
 #
 # Deliberately light (bash, curl, grep): it must still run when the account is
 # near its process limit. Skips while a deploy holds tmp/deploy.lock.
 #
 # Env (read from $APP/.env.production; only these keys are read):
-#   RESEND_API_KEY, SUPPORT_FROM_EMAIL (sender), WATCHDOG_ALERT_TO or
+#   SUPPORT_FROM_EMAIL (sender), WATCHDOG_ALERT_TO or
 #   CONTACT_TO_EMAIL (recipient).
 # Set WATCHDOG_DRY_RUN=1 to log what would happen without killing or emailing.
 # WATCHDOG_URL overrides the health URL (for testing).
 # =============================================================================
 set -u
 
-APP="${WATCHDOG_APP:-/home/jlazxdoi/api}"
+APP="${WATCHDOG_APP:-$HOME/api}"
 DOMAIN="${WATCHDOG_DOMAIN:-mymailmarket.com}"
 URL="${WATCHDOG_URL:-https://$DOMAIN/api/health}"
-HTACCESS="${WATCHDOG_HTACCESS:-/home/jlazxdoi/public_html/.htaccess}"
+HTACCESS="${WATCHDOG_HTACCESS:-$HOME/public_html/.htaccess}"
 FAIL_LIMIT="${WATCHDOG_FAIL_LIMIT:-2}"
 DRY="${WATCHDOG_DRY_RUN:-0}"
 STATE_DIR="$APP/tmp"
@@ -81,17 +81,17 @@ daily_digest() {
 
 send_alert() {
   local subject="$1" body="$2"
-  local key from to
-  key=$(env_value RESEND_API_KEY); from=$(env_value SUPPORT_FROM_EMAIL)
+  local from to
+  from=$(env_value SUPPORT_FROM_EMAIL)
   to=$(env_value WATCHDOG_ALERT_TO); [ -n "$to" ] || to=$(env_value CONTACT_TO_EMAIL)
-  if [ -z "$key" ] || [ -z "$from" ] || [ -z "$to" ]; then log "alert skipped (RESEND_API_KEY, SUPPORT_FROM_EMAIL or recipient missing): $subject"; return; fi
+  if [ -z "$from" ] || [ -z "$to" ]; then log "alert skipped (SUPPORT_FROM_EMAIL or recipient missing): $subject"; return; fi
   if [ "$DRY" = "1" ]; then log "dry-run: would email $to: $subject"; return; fi
-  # Subjects and bodies are fixed text built here, with no quotes or backslashes.
-  local code
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://api.resend.com/emails \
-    -H "Authorization: Bearer $key" -H 'Content-Type: application/json' \
-    -d "{\"from\":\"MYMAILMARKET watchdog <$from>\",\"to\":[\"$to\"],\"subject\":\"$subject\",\"text\":\"$body\"}")
-  log "alert sent ($code): $subject"
+  # Subjects and bodies are fixed text built here.
+  if printf 'From: MYMAILMARKET watchdog <%s>\nTo: %s\nSubject: %s\n\n%s\n' "$from" "$to" "$subject" "$body" | "${WATCHDOG_SENDMAIL:-/usr/sbin/sendmail}" -t -f "$from"; then
+    log "alert sent: $subject"
+  else
+    log "alert could not be sent: $subject"
+  fi
 }
 
 healthy() {

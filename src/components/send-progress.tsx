@@ -10,7 +10,7 @@ type Snapshot = Progress & { campaignStatus: string; scheduledAt: string | null;
 const ACTIVE_POLL_MS = 2_000;
 const IDLE_POLL_MS = 15_000;
 
-/** Live sending view: a progress bar and counters fed by Resend delivery webhooks. */
+/** Live sending view: a progress bar and counters fed by delivery events. */
 export function SendProgress({ campaignId }: { campaignId: string }) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -102,7 +102,7 @@ export function SendProgress({ campaignId }: { campaignId: string }) {
       <Counter icon={AlertTriangle} label="Bounced" value={data.bounced} total={total} tone="text-[#dc2626]" />
       <Counter icon={AlertTriangle} label="Failed / spam" value={data.failed + data.complained} total={total} tone="text-[#b45309]" />
     </div>
-    <p className="mt-4 text-[12px] text-muted">Live from Resend delivery events. Opened and clicked are shown as a share of delivered emails and keep updating after sending finishes.{error ? ` Last update failed: ${error}` : ""}</p>
+    <p className="mt-4 text-[12px] text-muted">Live from delivery events. Opened and clicked are shown as a share of delivered emails and keep updating after sending finishes.{error ? ` Last update failed: ${error}` : ""}</p>
   </section>;
 }
 

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getResend } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
 import { parseMoneyToMinor, paypalApiBase } from "@/lib/payment-providers";
 
 export type LeadOrder = {
@@ -113,19 +113,19 @@ const money = (minor: number, currency: string) =>
 
 /**
  * Best-effort notifications when an order is newly paid. Sent only when
- * ORDER_FROM_EMAIL is configured (an address on a Resend-verified domain).
+ * ORDER_FROM_EMAIL is configured (an address on a verified domain).
  * ORDER_NOTIFICATION_EMAIL receives an internal "new order" alert.
  */
 async function notifyLeadOrderPaid(order: LeadOrder) {
   const from = process.env.ORDER_FROM_EMAIL;
-  if (!from || !process.env.RESEND_API_KEY) return;
+  if (!from) return;
   const count = order.lead_count.toLocaleString("en-US");
   const total = money(order.amount_minor, order.currency);
   const shortId = order.id.slice(0, 8).toUpperCase();
   try {
-    await getResend().emails.send({
-      from: `MYMAILMARKET <${from}>`,
-      to: [order.email],
+    await sendEmail({
+      fromName: "MYMAILMARKET", fromEmail: from,
+      to: order.email,
       subject: `Order ${shortId} confirmed: ${count} verified email leads`,
       text: [
         "Thank you for your order.",
@@ -142,9 +142,9 @@ async function notifyLeadOrderPaid(order: LeadOrder) {
     });
     const alertTo = process.env.ORDER_NOTIFICATION_EMAIL;
     if (alertTo) {
-      await getResend().emails.send({
-        from: `MYMAILMARKET Orders <${from}>`,
-        to: [alertTo],
+      await sendEmail({
+        fromName: "MYMAILMARKET Orders", fromEmail: from,
+        to: alertTo,
         subject: `New lead data order ${shortId}: ${count} leads (${total})`,
         text: `Customer: ${order.email}\nPackage: ${count} leads\nPaid: ${total} via ${order.payment_provider}\nTargeting: ${order.targeting || "not specified"}\n\nFulfil it in Administration > Lead data orders.`,
       });

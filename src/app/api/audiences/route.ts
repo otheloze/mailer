@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getResend } from "@/lib/resend";
 
 const schema = z.object({ name: z.string().trim().min(2).max(80) });
 
@@ -16,13 +15,7 @@ export async function POST(request: Request) {
   if (existingError) return NextResponse.json({ error: existingError.message }, { status: 500 });
   if (existingAudience) return NextResponse.json({ error: "An audience with this name already exists." }, { status: 409 });
 
-  let segmentId: string | null = null;
-  if (process.env.RESEND_API_KEY) {
-    const { data, error } = await getResend().segments.create({ name: input.data.name });
-    if (error) return NextResponse.json({ error: `Resend could not create the Segment: ${error.message}` }, { status: 502 });
-    segmentId = data?.id ?? null;
-  }
-  const { data: audience, error } = await supabase.from("audiences").insert({ user_id: user.id, name: input.data.name, resend_segment_id: segmentId }).select("id,name,resend_segment_id,created_at").single();
+  const { data: audience, error } = await supabase.from("audiences").insert({ user_id: user.id, name: input.data.name }).select("id,name,created_at").single();
   if (error) return NextResponse.json({ error: error.code === "23505" ? "An audience with this name already exists." : error.message }, { status: error.code === "23505" ? 409 : 500 });
   return NextResponse.json({ audience }, { status: 201 });
 }

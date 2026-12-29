@@ -36,7 +36,7 @@ describe("compose email formatting", () => {
 
   it("includes the compliance footer and unsubscribe placeholder", () => {
     const html = composeEmailHtml({ body: "Hello", footer: "Acme · 1 Main St" });
-    expect(html).toContain("{{{RESEND_UNSUBSCRIBE_URL}}}");
+    expect(html).toContain("{{{UNSUBSCRIBE_URL}}}");
     expect(html).toContain("Acme · 1 Main St");
     expect(html).toContain('data-campaign-studio-footer="true"');
     expect(hasCampaignBodyContent(html)).toBe(true);

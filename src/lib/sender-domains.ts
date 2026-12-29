@@ -32,7 +32,7 @@ export function isDomainAllowed(email: string, allowedDomains: Iterable<string>)
 
 /**
  * Domains this user may send from: only domains an administrator granted in
- * public.sender_domain_grants (each must be verified in Resend). Everyone else
+ * public.sender_domain_grants (each must be verified with the mail service). Everyone else
  * sends from the shared platform sender.
  */
 export async function getAllowedSenderDomains(supabase: SupabaseClient, userId: string) {

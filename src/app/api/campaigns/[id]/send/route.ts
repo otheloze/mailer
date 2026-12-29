@@ -1,18 +1,18 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getResend } from "@/lib/resend";
+import { sendEmail } from "@/lib/email";
+import { settleSend, stopSend } from "@/lib/campaign-sends";
+import { personalizeCampaign, unsubscribeToken } from "@/lib/unsubscribe";
+import { htmlToText } from "@/lib/sending-policy";
 import { hasCampaignBodyContent, renderCampaignEmail } from "@/lib/render-email";
-import { refundSettledCredits, reserveCredits, settleCredits } from "@/lib/credits";
+import { reserveCredits, settleCredits } from "@/lib/credits";
 import { rateLimitResponse } from "@/lib/rate-limit";
 import { getAllowedSenderDomains, isDomainAllowed, platformSender, senderDomainError } from "@/lib/sender-domains";
 import { claimTrial, getTrialStatus, releaseTrial, trialFromAddress, TRIAL_USED_MESSAGE } from "@/lib/trial";
-import { loadEligibleAddresses, reconcileSegment, storeResendContactId } from "@/lib/segments";
-
-// Large audiences require Segment reconciliation before sending; allow up to 5 minutes (Vercel Pro).
-export const maxDuration = 300;
+import { loadEligibleAddresses } from "@/lib/audience-addresses";
+import { checkCampaignSend } from "@/lib/sending-controls";
 
 const schema = z.object({
   scheduledAt: z.string().datetime().optional(),
@@ -26,10 +26,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (authError || !user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   const input = schema.safeParse(await request.json().catch(() => ({})));
   if (!input.success) return NextResponse.json({ error: input.error.issues[0]?.message ?? "Invalid send request." }, { status: 400 });
-  // Accounts without a subscription get one free test email, sent over SMTP instead of Resend.
+  // Accounts without a subscription get one free test email.
   const trialStatus = input.data.testEmail ? await getTrialStatus(supabase) : null;
   const isTrialSend = Boolean(trialStatus && !trialStatus.has_full_access);
-  if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: "Configure RESEND_API_KEY before sending." }, { status: 503 });
   const { id } = await params;
   const { data: campaign, error } = await supabase.from("campaigns").select("*").eq("id", id).eq("user_id", user.id).maybeSingle();
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -56,20 +55,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!claim.granted) return NextResponse.json({ error: TRIAL_USED_MESSAGE, code: "trial_used" }, { status: 402 });
     try {
       const html = await renderCampaignEmail({ html: campaign.html, previewText: campaign.preview_text, companyName: null, mailingAddress: "" });
-      // Sent through Resend from the sender chosen in the compose form when the account may use it
+      // Sent from the sender chosen in the compose form when the account may use it
       // (the shared platform address, or a domain an administrator confirmed for this account);
       // otherwise from the platform's own verified address.
       const trialSender = campaign.from_email && !senderDomainError(campaign.from_email, senderDomains) ? campaign.from_email : trialFrom;
-      const { data: sent, error: sendError } = await getResend().emails.send({
-        from: `${campaign.from_name || "MYMAILMARKET"} <${trialSender}>`,
-        to: [ownEmail],
-        subject: `[Test] ${campaign.subject}`,
-        html: html.replaceAll("{{{RESEND_UNSUBSCRIBE_URL}}}", `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/unsubscribe`),
-        text: campaign.text_content || undefined,
-        replyTo: campaign.reply_to || undefined,
-      });
-      if (sendError || !sent?.id) throw new Error(sendError?.message ?? "Resend did not return a message id.");
-      return NextResponse.json({ accepted: true, id: sent.id, trial: true });
+      const messageId = await sendTest(campaign, html, trialSender, ownEmail);
+      return NextResponse.json({ accepted: true, id: messageId, trial: true });
     } catch (error) {
       await releaseTrial(user.id, "test_email");
       console.error("Trial test email failed:", error instanceof Error ? error.message : error);
@@ -101,18 +92,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     let sentId: string | undefined;
     let sendErrorMessage: string | null = null;
     try {
-      const { data: sent, error: sendError } = await getResend().emails.send({
-        from: `${campaign.from_name || "MYMAILMARKET"} <${fromEmail}>`,
-        to: [testRecipient],
-        subject: `[Test] ${campaign.subject}`,
-        html: html.replaceAll("{{{RESEND_UNSUBSCRIBE_URL}}}", `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/unsubscribe`),
-        text: campaign.text_content || undefined,
-        replyTo: campaign.reply_to || undefined,
-      });
-      sentId = sent?.id;
-      sendErrorMessage = sendError?.message ?? null;
+      sentId = await sendTest(campaign, html, fromEmail, testRecipient);
     } catch (error) {
-      sendErrorMessage = error instanceof Error ? error.message : "Resend test-send request failed.";
+      sendErrorMessage = error instanceof Error ? error.message : "The test email could not be sent.";
     }
     if (sendErrorMessage) {
       const refundError = await settleCredits(user.id, reservationKey, 0);
@@ -143,13 +125,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { data: profile, error: profileError } = await supabase.from("profiles").select("company_name,email_footer").eq("id", user.id).maybeSingle();
   if (profileError) return NextResponse.json({ error: profileError.message }, { status: 500 });
   if (!profile?.email_footer?.trim()) return NextResponse.json({ error: "Add your company mailing address in Settings before sending a marketing campaign." }, { status: 400 });
-  const { data: audience, error: audienceError } = await supabase.from("audiences").select("resend_segment_id").eq("id", campaign.audience_id).eq("user_id", user.id).maybeSingle();
-  if (audienceError) return NextResponse.json({ error: audienceError.message }, { status: 500 });
-  if (!audience?.resend_segment_id) return NextResponse.json({ error: "This audience is not connected to a Resend Segment. Configure Resend and create a synced audience." }, { status: 409 });
-  const segmentId: string = audience.resend_segment_id;
-  const { addresses: eligibleAddresses, error: eligibleError } = await loadEligibleAddresses(supabase, user.id, campaign.audience_id);
+  const { emails: eligibleEmails, error: eligibleError } = await loadEligibleAddresses(supabase, user.id, campaign.audience_id);
   if (eligibleError) return NextResponse.json({ error: eligibleError }, { status: 500 });
-  if (!eligibleAddresses.length) return NextResponse.json({ error: "This audience has no subscribed email addresses with recorded consent." }, { status: 400 });
+  if (!eligibleEmails.length) return NextResponse.json({ error: "This audience has no subscribed email addresses with recorded consent." }, { status: 400 });
   let html: string;
   try {
     html = await renderCampaignEmail({
@@ -164,172 +142,76 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   // Delivery state is written with the service role; clients cannot change campaign status.
   const admin = createAdminClient();
-  const { data: claim, error: claimError } = await admin.from("campaigns").update({ status: "sending", updated_at: new Date().toISOString() })
-    .eq("id", id).eq("user_id", user.id).eq("status", campaign.status).select("id").maybeSingle();
-  if (claimError) return NextResponse.json({ error: claimError.message }, { status: 500 });
-  if (!claim) return NextResponse.json({ error: "This campaign is already being processed. Refresh before trying again." }, { status: 409 });
+  const blocked = await checkCampaignSend(admin, {
+    userId: user.id,
+    campaignId: id,
+    campaign: { ...campaign, from_email: fromEmail },
+    emails: eligibleEmails,
+    confirmedDomains: senderDomains,
+  });
+  if (blocked) return NextResponse.json({ error: blocked.error, code: blocked.code }, { status: blocked.status });
 
-  if (campaign.status === "scheduled" && campaign.resend_broadcast_id) {
-    const { error: cancelError } = await getResend().broadcasts.cancel(campaign.resend_broadcast_id);
-    if (cancelError) {
-      const recoveryError = await resetCampaign(admin, id, user.id, "scheduled");
-      return NextResponse.json({ error: `Could not replace the scheduled Resend broadcast: ${cancelError.message}${recoveryError}` }, { status: 502 });
-    }
-    if (campaign.credit_reservation_key) {
-      const refundError = await refundSettledCredits(
-        user.id,
-        campaign.credit_reservation_key,
-        `scheduled-cancel:${id}:${campaign.credit_reservation_key}`,
-        "Scheduled campaign canceled before delivery.",
-      );
-      if (refundError) {
-        await resetCampaign(admin, id, user.id, "draft");
-        return NextResponse.json({ error: `Resend canceled the previous schedule, but its credits could not be released: ${refundError}` }, { status: 500 });
-      }
-    }
+  // Unsubscribe links must work before anything is queued.
+  try { unsubscribeToken(fromEmail); }
+  catch (error) {
+    console.error("Campaign not queued:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "Sending is not set up yet, so nothing was sent. Please contact support." }, { status: 503 });
   }
 
-  // Broadcasts go to the whole Resend Segment, so make it match the eligible list exactly
-  // before sending. This removes anyone who unsubscribed, was deleted, or moved audience.
-  let reconciliation;
-  try {
-    reconciliation = await reconcileSegment(segmentId, eligibleAddresses, (address, contactId) => storeResendContactId(supabase, user.id, address, contactId));
-  } catch (error) {
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    return NextResponse.json({ error: `${error instanceof Error ? error.message : "Could not synchronize the Resend Segment."}${recoveryError}` }, { status: 502 });
-  }
-  if (reconciliation.removeFailures.length) {
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    return NextResponse.json({ error: `Could not remove ${reconciliation.removeFailures.length} ineligible contact(s) from the Resend Segment, so the campaign was not sent. Try again shortly. ${reconciliation.removeFailures.slice(0, 3).join("; ")}${recoveryError}` }, { status: 502 });
-  }
-  // Charge only for addresses that are actually in the Segment and not unsubscribed at Resend.
-  const recipients = eligibleAddresses.filter((address) => !reconciliation.failedAddEmails.has(address.email) && !reconciliation.unsubscribedEmails.has(address.email));
-  if (!recipients.length) {
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    return NextResponse.json({ error: `No eligible recipients could be added to the Resend Segment.${reconciliation.addFailures.length ? ` ${reconciliation.addFailures.slice(0, 3).join("; ")}` : ""}${recoveryError}` }, { status: 502 });
-  }
-
-  const { error: clearRecipientsError } = await supabase.from("campaign_recipients").delete().eq("campaign_id", id);
-  if (clearRecipientsError) {
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    return NextResponse.json({ error: `${clearRecipientsError.message}${recoveryError}` }, { status: 500 });
-  }
-  for (let offset = 0; offset < recipients.length; offset += 500) {
-    const rows = recipients.slice(offset, offset + 500).map((address) => ({
-      campaign_id: id,
-      contact_id: address.contactId,
-      contact_email_id: address.id,
-      status: "pending",
-    }));
-    const { error: recipientError } = await supabase.from("campaign_recipients").insert(rows);
-    if (recipientError) {
-      const { error: deleteError } = await supabase.from("campaign_recipients").delete().eq("campaign_id", id);
-      const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-      return NextResponse.json({ error: `${recipientError.message}${deleteError ? ` Recipient cleanup failed: ${deleteError.message}` : ""}${recoveryError}` }, { status: 500 });
-    }
-  }
-
-  const reservationKey = `campaign-send:${id}:${crypto.randomUUID()}`;
-  const reservation = await reserveCredits(supabase, "email_sending", recipients.length, reservationKey, `Campaign: ${campaign.name}`);
-  if (reservation.error) {
-    const { error: deleteError } = await supabase.from("campaign_recipients").delete().eq("campaign_id", id);
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    const status = /credit|subscription|account/i.test(reservation.error) ? 402 : 500;
-    return NextResponse.json({ error: `${reservation.error}${deleteError ? ` Recipient cleanup failed: ${deleteError.message}` : ""}${recoveryError}` }, { status });
-  }
-
-  const resend = getResend();
-  let broadcastId: string | undefined;
-  let broadcastErrorMessage: string | null = null;
-  try {
-    const { data: broadcast, error: broadcastError } = await resend.broadcasts.create({
-      segmentId,
-      from: `${campaign.from_name || "MYMAILMARKET"} <${fromEmail}>`,
-      subject: campaign.subject,
-      html,
-      text: campaign.text_content || undefined,
-      replyTo: campaign.reply_to ? [campaign.reply_to] : undefined,
-      name: campaign.name,
-    });
-    broadcastId = broadcast?.id;
-    broadcastErrorMessage = broadcastError?.message ?? null;
-  } catch (error) {
-    broadcastErrorMessage = error instanceof Error ? error.message : "Resend broadcast creation failed.";
-  }
-  if (broadcastErrorMessage) {
-    const refundError = await settleCredits(user.id, reservationKey, 0);
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    const { error: jobError } = await supabase.from("scheduled_jobs").update({ status: "canceled" }).eq("campaign_id", id).eq("user_id", user.id);
-    return NextResponse.json({ error: `${broadcastErrorMessage}${refundError ? ` Credit release failed: ${refundError}` : ""}${recoveryError}${jobError ? ` Schedule cleanup failed: ${jobError.message}` : ""}` }, { status: refundError ? 500 : 502 });
-  }
-  if (!broadcastId) {
-    const refundError = await settleCredits(user.id, reservationKey, 0);
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    return NextResponse.json({ error: `Resend did not return a broadcast ID.${refundError ? ` Credit release failed: ${refundError}` : ""}${recoveryError}` }, { status: refundError ? 500 : 502 });
-  }
+  // Freezes this version of the campaign and its recipients in one database transaction. Nothing is
+  // sent until it is activated, after the credits are reserved.
   const scheduledAt = input.data.scheduledAt ?? null;
-  const { error: persistIdError } = await admin.from("campaigns").update({
-    resend_broadcast_id: broadcastId,
-    scheduled_at: scheduledAt,
-    credit_reservation_key: reservationKey,
-    updated_at: new Date().toISOString(),
-  }).eq("id", id).eq("user_id", user.id).eq("status", "sending");
-  if (persistIdError) {
-    const refundError = await settleCredits(user.id, reservationKey, 0);
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    return NextResponse.json({ error: `Created Resend draft ${broadcastId}, but could not save its ID before sending: ${persistIdError.message}${refundError ? ` Credit release failed: ${refundError}` : ""}${recoveryError}` }, { status: 500 });
+  const { data: prepared, error: prepareError } = await admin.rpc("prepare_campaign_send", {
+    p_campaign_id: id,
+    p_user_id: user.id,
+    p_run_at: scheduledAt ?? new Date().toISOString(),
+    p_from_address: `${campaign.from_name || "MYMAILMARKET"} <${fromEmail}>`,
+    p_reply_to: campaign.reply_to || null,
+    p_subject: campaign.subject,
+    p_html: html,
+    p_text: campaign.text_content || htmlToText(campaign.html),
+  });
+  if (prepareError) {
+    if (prepareError.message.includes("NO_RECIPIENTS")) return NextResponse.json({ error: "Everyone in this audience has unsubscribed, bounced or complained, so there is nobody to send to." }, { status: 400 });
+    if (prepareError.message.includes("CAMPAIGN_BUSY") || prepareError.code === "23505") return NextResponse.json({ error: "This campaign is already being processed. Refresh before trying again." }, { status: 409 });
+    return NextResponse.json({ error: `Could not queue the campaign: ${prepareError.message}` }, { status: 500 });
   }
-  let startErrorMessage: string | null = null;
+  const { send_id: sendId, recipient_count: recipients, replaced_send_id: replacedSendId } = prepared[0] as { send_id: string; recipient_count: number; replaced_send_id: string | null };
+
   try {
-    const { error: startError } = await resend.broadcasts.send(broadcastId, scheduledAt ? { scheduledAt } : {});
-    startErrorMessage = startError?.message ?? null;
+    // Return the credits of the schedule this one replaces before taking new ones.
+    if (replacedSendId) await settleSend(admin, replacedSendId);
+    const reservation = await reserveCredits(supabase, "email_sending", recipients, `campaign-send:${sendId}`, `Campaign: ${campaign.name}`);
+    if (reservation.error) {
+      await stopSend(admin, sendId, reservation.error, { toDraft: true });
+      return NextResponse.json({ error: reservation.error }, { status: /credit|subscription|account/i.test(reservation.error) ? 402 : 500 });
+    }
+    const { data: activated, error: activateError } = await admin.rpc("activate_campaign_send", { p_send_id: sendId, p_scheduled: Boolean(scheduledAt) });
+    if (activateError) throw new Error(activateError.message);
+    if (!activated) return NextResponse.json({ error: "The campaign was stopped while it was being queued. Refresh and check its status." }, { status: 409 });
   } catch (error) {
-    startErrorMessage = error instanceof Error ? error.message : "Resend broadcast send request failed.";
+    const message = error instanceof Error ? error.message : "Could not queue the campaign.";
+    // If this also fails, the background worker returns the campaign to draft and its credits within minutes.
+    await stopSend(admin, sendId, message, { toDraft: true }).catch((reason) => console.error("Could not undo a failed send:", reason instanceof Error ? reason.message : reason));
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-  if (startErrorMessage) {
-    const refundError = await settleCredits(user.id, reservationKey, 0);
-    const recoveryError = await resetCampaign(admin, id, user.id, "draft");
-    const { error: jobError } = await supabase.from("scheduled_jobs").update({ status: "canceled" }).eq("campaign_id", id).eq("user_id", user.id);
-    return NextResponse.json({ error: `${startErrorMessage}${refundError ? ` Credit release failed: ${refundError}` : ""}${recoveryError}${jobError ? ` Schedule cleanup failed: ${jobError.message}` : ""}` }, { status: refundError ? 500 : 502 });
-  }
-  const settlementError = await settleCredits(user.id, reservationKey, recipients.length);
-  const { error: updateError } = await admin.from("campaigns").update({
-    status: scheduledAt ? "scheduled" : "sending",
-    updated_at: new Date().toISOString(),
-  }).eq("id", id).eq("user_id", user.id).eq("status", "sending");
-  if (updateError) return NextResponse.json({ error: `Resend accepted broadcast ${broadcastId}, but campaign status could not be saved: ${updateError.message}` }, { status: 500 });
-  if (scheduledAt) {
-    const { error: jobError } = await supabase.from("scheduled_jobs").upsert({ user_id: user.id, campaign_id: id, run_at: scheduledAt, status: "pending" }, { onConflict: "campaign_id" });
-    if (jobError) return NextResponse.json({ error: `Resend scheduled the broadcast, but local schedule tracking failed: ${jobError.message}` }, { status: 500 });
-  }
+
   const { error: activityError } = await supabase.from("activity_logs").insert({
     user_id: user.id,
     action: scheduledAt ? "campaigns.scheduled" : "campaigns.send_requested",
     entity_type: "campaign",
     entity_id: id,
-    details: {
-      broadcast_id: broadcastId,
-      eligible_contacts: eligibleAddresses.length,
-      recipients: recipients.length,
-      segment_added: reconciliation.added,
-      segment_removed: reconciliation.removed,
-      provider_unsubscribed: reconciliation.unsubscribedEmails.size,
-      add_failures: reconciliation.addFailures.length,
-    },
+    details: { send_id: sendId, eligible_contacts: eligibleEmails.length, recipients },
   });
-  const warnings = [
-    reconciliation.addFailures.length ? `${reconciliation.addFailures.length} address(es) could not be added to the Resend Segment and were not charged.` : null,
-    reconciliation.unsubscribedEmails.size ? `${reconciliation.unsubscribedEmails.size} address(es) are unsubscribed at Resend and were skipped.` : null,
-    settlementError ? `Broadcast accepted, but credit settlement failed: ${settlementError}` : null,
-    activityError ? `Broadcast accepted, but activity logging failed: ${activityError.message}` : null,
-  ].filter(Boolean);
-  return NextResponse.json({ accepted: true, broadcastId, eligibleContacts: recipients.length, scheduledAt, warning: warnings.length ? warnings.join(" ") : undefined });
+  if (activityError) console.error("Could not log a campaign send:", activityError.message);
+  const blockedCount = eligibleEmails.length - recipients;
+  return NextResponse.json({
+    accepted: true, sendId, eligibleContacts: recipients, scheduledAt,
+    warning: blockedCount > 0 ? `${blockedCount} address(es) previously unsubscribed, bounced or complained and were skipped.` : undefined,
+  });
 }
 
-async function resetCampaign(admin: SupabaseClient, id: string, userId: string, status: "draft" | "scheduled") {
-  const values = status === "draft"
-    ? { status, resend_broadcast_id: null, scheduled_at: null, credit_reservation_key: null, updated_at: new Date().toISOString() }
-    : { status, updated_at: new Date().toISOString() };
-  const { error } = await admin.from("campaigns").update(values).eq("id", id).eq("user_id", userId).eq("status", "sending");
-  return error ? ` Campaign state recovery failed: ${error.message}` : "";
+function sendTest(campaign: { from_name: string; subject: string; text_content: string; html: string; reply_to: string | null }, html: string, fromEmail: string, to: string) {
+  const content = personalizeCampaign({ html, text: campaign.text_content || htmlToText(campaign.html) }, to);
+  return sendEmail({ fromName: campaign.from_name || "MYMAILMARKET", fromEmail, to, subject: `[Test] ${campaign.subject}`, replyTo: campaign.reply_to, ...content });
 }

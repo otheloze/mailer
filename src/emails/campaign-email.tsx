@@ -23,7 +23,7 @@ export function CampaignEmail({ bodyHtml, previewText, companyName, mailingAddre
           {includeFooter && <Section style={{ borderTop: "1px solid #eeeeea", padding: "18px 12px", textAlign: "center" }}>
             <Text style={{ margin: 0, color: "#777770", fontSize: "11px", lineHeight: "1.6" }}>
               {companyName ? `${companyName} · ` : ""}{mailingAddress}
-              {includeUnsubscribe && <>{" · "}<Link href="{{{RESEND_UNSUBSCRIBE_URL}}}" style={{ color: "#1d4ed8" }}>Unsubscribe</Link></>}
+              {includeUnsubscribe && <>{" · "}<Link href="{{{UNSUBSCRIBE_URL}}}" style={{ color: "#1d4ed8" }}>Unsubscribe</Link></>}
             </Text>
           </Section>}
         </Container>

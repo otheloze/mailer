@@ -62,11 +62,11 @@ export function composePreviewText(body: string, max = 140) {
 
 /**
  * Full email document. Includes the compliance footer (mailing address and
- * Resend unsubscribe link) and the marker the server renderer uses to avoid
+ * unsubscribe link) and the marker the server renderer uses to avoid
  * adding a second footer.
  */
 export function composeEmailHtml({ body, footer, brandColor = "#1d4ed8" }: { body: string; footer: string; brandColor?: string }) {
   const color = /^#[\da-f]{3,8}$/i.test(brandColor) ? brandColor : "#1d4ed8";
   const footerContent = footer.trim() ? `${escapeHtml(footer.trim()).replaceAll("\n", "<br>")}<br>` : "";
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><style>@media(max-width:600px){.email-content{padding:24px!important}}</style></head><body style="margin:0;background:#f6f6f3;padding:24px 12px"><div class="email-content" style="max-width:600px;margin:0 auto;padding:40px;background:#fff;border-radius:10px;font-family:Arial,sans-serif">${composeBodyHtml(body, color)}<p style="margin:32px 0 0;padding-top:18px;border-top:1px solid #eee;color:#888;font:11px/1.5 Arial,sans-serif">${footerContent}You received this message because you subscribed to our updates.<br><a href="{{{RESEND_UNSUBSCRIBE_URL}}}" style="color:${color}">Unsubscribe</a></p><span style="display:none" data-campaign-studio-footer="true"></span></div></body></html>`;
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><style>@media(max-width:600px){.email-content{padding:24px!important}}</style></head><body style="margin:0;background:#f6f6f3;padding:24px 12px"><div class="email-content" style="max-width:600px;margin:0 auto;padding:40px;background:#fff;border-radius:10px;font-family:Arial,sans-serif">${composeBodyHtml(body, color)}<p style="margin:32px 0 0;padding-top:18px;border-top:1px solid #eee;color:#888;font:11px/1.5 Arial,sans-serif">${footerContent}You received this message because you subscribed to our updates.<br><a href="{{{UNSUBSCRIBE_URL}}}" style="color:${color}">Unsubscribe</a></p><span style="display:none" data-campaign-studio-footer="true"></span></div></body></html>`;
 }

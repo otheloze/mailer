@@ -4,7 +4,7 @@ import type { TrialAction, TrialStatus } from "@/lib/trial-shared";
 
 export * from "@/lib/trial-shared";
 
-/** Platform sender for trial test emails; must be on a Resend-verified domain. */
+/** Platform sender for trial test emails; must be on a verified domain. */
 export function trialFromAddress() {
   return process.env.TRIAL_FROM_EMAIL || process.env.SUPPORT_FROM_EMAIL || process.env.ORDER_FROM_EMAIL || null;
 }

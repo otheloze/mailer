@@ -8,7 +8,7 @@
     `spawn .../node EAGAIN`). Raising the cap is not possible on this plan.
 
     This script works around that permanently:
-      1. builds in a Linux node:20 container (same runtime as the server),
+      1. builds in a Linux node:22 container (same runtime as the server),
       2. packages .next and uploads it over SSH,
       3. swaps it into place and restarts Passenger,
       4. polls /api/health until the app answers.
@@ -25,7 +25,7 @@
 
 .EXAMPLE
     # Pull the production env from the server first (do not keep a copy around):
-    #   scp -P 1624 -i .ssh/deploy_ed25519 jlazxdoi@102.212.246.122:~/api/.env.production "$env:TEMP\mymailmarket.env"
+    #   scp -P 1624 -i .ssh/deploy_ed25519 hqsliljg@pld108.truehost.cloud:~/api/.env.production "$env:TEMP\mymailmarket.env"
     .\scripts\deploy-artifact.ps1 -EnvFile "$env:TEMP\mymailmarket.env"
 
 .EXAMPLE
@@ -35,12 +35,12 @@
 param(
     [string]$EnvFile,
     [string]$ArtifactPath,
-    [string]$Image       = "node:20-bookworm-slim",
+    [string]$Image       = "node:22-bookworm-slim",
     [string]$Volume      = "mmbuild",
-    [string]$Remote      = "jlazxdoi@102.212.246.122",
+    [string]$Remote      = "hqsliljg@pld108.truehost.cloud",
     [int]   $Port        = 1624,
     [string]$KeyFile     = ".ssh\deploy_ed25519",
-    [string]$AppRoot     = "/home/jlazxdoi/api",
+    [string]$AppRoot     = "/home/hqsliljg/api",
     [string]$Domain      = "mymailmarket.com",
     [switch]$SkipBuild,
     [switch]$BuildOnly
@@ -92,6 +92,7 @@ if (-not $SkipBuild) {
         "run", "--rm", "--name", "mm-build",
         "--env-file", $EnvFile,
         "-e", "NODE_ENV=production",
+        "-e", "APP=$AppRoot",
         "-e", "OUT=$AppRoot",
         "-v", "${RepoRoot}:/src:ro",
         "-v", "${Volume}:$AppRoot",

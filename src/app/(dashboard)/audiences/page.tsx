@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function AudiencesPage() {
   const { supabase, user } = await requireUser();
   if (!supabase || !user) return <PageHeading title="Audiences" description="Connect Supabase to create contact groups." />;
-  const { data: audienceRows, error: audienceError } = await supabase.from("audiences").select("id,name,resend_segment_id,created_at").eq("user_id", user.id).order("created_at", { ascending: false });
+  const { data: audienceRows, error: audienceError } = await supabase.from("audiences").select("id,name,created_at").eq("user_id", user.id).order("created_at", { ascending: false });
   const audiences = audienceRows ?? [];
   const counts = await Promise.all(audiences.map(async (audience) => {
     const { count, error } = await supabase.from("contact_emails")
@@ -20,7 +20,7 @@ export default async function AudiencesPage() {
     return { id: audience.id, count: count ?? 0, error };
   }));
   const failedCount = counts.find((item) => item.error)?.error;
-  return <div><PageHeading eyebrow="Audience" title="Audiences" description="Organize contacts into groups. Resend Segments power broadcast delivery." />
+  return <div><PageHeading eyebrow="Audience" title="Audiences" description="Organize contacts into groups. Each campaign goes to one group." />
     {(audienceError || failedCount) && <div role="alert" className="mb-4 text-xs text-red-700">{audienceError?.message ?? failedCount?.message}</div>}
     <AudienceManager audiences={audiences} counts={Object.fromEntries(counts.map((item) => [item.id, item.count]))} />
   </div>;

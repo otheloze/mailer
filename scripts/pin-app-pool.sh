@@ -12,12 +12,12 @@
 # re-registered, which silently drops these directives, so re-run this after any
 # change in Setup Node.js App. It is idempotent and backs up the file first.
 #
-# usage: bash pin-app-pool.sh [app-root]     (default /home/jlazxdoi/api)
+# usage: bash pin-app-pool.sh [app-root]     (default $HOME/api)
 # =============================================================================
 set -eu
 
-APP="${1:-/home/jlazxdoi/api}"
-HT="/home/jlazxdoi/public_html/.htaccess"
+APP="${1:-$HOME/api}"
+HT="${HTACCESS:-$HOME/public_html/.htaccess}"
 
 [[ -f "$HT" ]] || { echo "ERR $HT missing" >&2; exit 1; }
 

@@ -1,0 +1,29 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SendEmail",
+      "Effect": "Allow",
+      "Action": ["ses:SendEmail", "ses:SendRawEmail", "ses:GetAccount", "ses:GetEmailIdentity", "ses:CreateEmailIdentity"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "SetUpTracking",
+      "Effect": "Allow",
+      "Action": ["ses:CreateConfigurationSet", "ses:GetConfigurationSet", "ses:CreateConfigurationSetEventDestination", "ses:UpdateConfigurationSetEventDestination", "ses:GetConfigurationSetEventDestinations"],
+      "Resource": "arn:aws:ses:eu-west-1:*:configuration-set/mymailmarket*"
+    },
+    {
+      "Sid": "TrackingTopic",
+      "Effect": "Allow",
+      "Action": ["sns:CreateTopic", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:Subscribe", "sns:ListSubscriptionsByTopic"],
+      "Resource": "arn:aws:sns:eu-west-1:*:mymailmarket-*"
+    },
+    {
+      "Sid": "TrackingQueue",
+      "Effect": "Allow",
+      "Action": ["sqs:CreateQueue", "sqs:GetQueueUrl", "sqs:GetQueueAttributes", "sqs:SetQueueAttributes", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:SendMessage"],
+      "Resource": "arn:aws:sqs:eu-west-1:*:mymailmarket-*"
+    }
+  ]
+}

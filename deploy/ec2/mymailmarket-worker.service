@@ -1,0 +1,20 @@
+[Unit]
+Description=MYMAILMARKET campaign queue and delivery events
+After=mymailmarket.service
+ConditionPathExists=/etc/mymailmarket/app.env
+
+[Service]
+User=mymailmarket
+Group=mymailmarket
+EnvironmentFile=/etc/mymailmarket/app.env
+ExecStart=/usr/local/sbin/mm-worker
+Restart=always
+RestartSec=10
+MemoryMax=64M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

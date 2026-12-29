@@ -9,8 +9,6 @@ export async function middleware(request: NextRequest) {
   const isPublic = request.nextUrl.pathname === "/"
     || request.nextUrl.pathname.startsWith("/pricing")
     || request.nextUrl.pathname.startsWith("/products")
-    || request.nextUrl.pathname.startsWith("/lead-data")
-    || request.nextUrl.pathname.startsWith("/api/lead-orders")
     || request.nextUrl.pathname.startsWith("/api/guest-subscriptions")
     || request.nextUrl.pathname === "/api/domains/search"
     || request.nextUrl.pathname.startsWith("/domains/buy")
@@ -23,6 +21,7 @@ export async function middleware(request: NextRequest) {
     || request.nextUrl.pathname.startsWith("/unsubscribe")
     || request.nextUrl.pathname.startsWith("/api/webhooks")
     || request.nextUrl.pathname.startsWith("/api/unsubscribe")
+    || request.nextUrl.pathname === "/api/internal/worker"
     || request.nextUrl.pathname.startsWith("/contact")
     || request.nextUrl.pathname.startsWith("/download")
     || request.nextUrl.pathname.startsWith("/privacy")

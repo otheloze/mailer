@@ -205,7 +205,7 @@ export function QuickCompose({ audiences, defaults, accountEmail, senderDomains,
       <p className="mt-2 text-[14px] leading-6 text-muted">
         {sent.scheduledAt
           ? `It will go out ${new Date(sent.scheduledAt).toLocaleString()} to ${sent.recipients.toLocaleString()} recipient${sent.recipients === 1 ? "" : "s"}.`
-          : `Resend accepted it for ${sent.recipients.toLocaleString()} recipient${sent.recipients === 1 ? "" : "s"}. Delivery and opens appear as webhook events arrive.`}
+          : `Sending to ${sent.recipients.toLocaleString()} recipient${sent.recipients === 1 ? "" : "s"}. Delivery and opens appear as they are confirmed.`}
       </p>
       {sent.warning && <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[13px] text-amber-900">{sent.warning}</p>}
       <div className="mt-6 flex flex-wrap justify-center gap-2">

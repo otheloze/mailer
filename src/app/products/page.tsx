@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BadgeCheck, Check, Globe2, Inbox, Mail, Search, Server, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Globe2, Inbox, Mail, Search, Server, type LucideIcon } from "lucide-react";
 import { HOSTING_STORE_URL, SiteFooter, SiteHeader } from "@/components/site-chrome";
 
 export const metadata: Metadata = {
   title: "Products and services",
-  description: "Email marketing, verified email discovery, lead data, web hosting, domains and mailbox membership from MYMAILMARKET.",
+  description: "Email marketing, verified email discovery, web hosting, domains and mailbox membership from MYMAILMARKET.",
   alternates: { canonical: "/products" },
 };
 
@@ -29,7 +29,7 @@ const services: Service[] = [
     icon: Mail,
     eyebrow: "Email marketing",
     title: "Send campaigns your audience wants to read.",
-    description: "Write a quick message like regular email or design a full campaign, then send it to your opted-in audiences and follow delivery, opens and clicks.",
+    description: "Write a quick message like regular email or design a full campaign, then send it to your opted-in audiences and follow delivery, opens and clicks. Purchased, rented or scraped lists are not allowed.",
     features: ["Webmail-style compose and visual designer", "Audiences, contacts and CSV import", "Scheduling and delivery analytics", "Automatic unsubscribe and compliance footer"],
     price: "From $5 per package",
     primary: { label: "See email packages", href: "/pricing" },
@@ -47,17 +47,6 @@ const services: Service[] = [
     primary: { label: "See email packages", href: "/pricing" },
     secondary: { label: "Open prospecting", href: "/leads" },
     tone: "bg-[#ecfdf5] text-[#047857]",
-  },
-  {
-    id: "lead-data",
-    icon: BadgeCheck,
-    eyebrow: "Verified lead data",
-    title: "Ready-made lists of verified email leads.",
-    description: "Skip the research. Tell us who you want to reach and receive a verified lead file in packages from 10,000 to 100,000 contacts.",
-    features: ["10,000 to 100,000 verified leads", "Targeted to your industry and location", "Delivered as a CSV file", "Pay with PayPal (USD) or Paystack (NGN)"],
-    price: "10,000 leads from $5 / ₦6,000",
-    primary: { label: "Buy lead data", href: "/lead-data" },
-    tone: "bg-[#fff7ed] text-[#c2410c]",
   },
   {
     id: "hosting",
@@ -138,7 +127,7 @@ export default function ProductsPage() {
       <section className="border-t border-[#e2e8f0] bg-white">
         <div className="mx-auto flex max-w-[1180px] flex-col items-start justify-between gap-5 px-5 py-12 sm:px-8 md:flex-row md:items-center">
           <div><h2 className="text-[26px] font-semibold tracking-[-.045em]">Not sure where to start?</h2><p className="mt-1 text-[14px] text-[#64748b]">Most businesses start with an email package: it includes both sending and discovery credits.</p></div>
-          <div className="flex flex-wrap gap-2"><Link href="/pricing" className="inline-flex h-11 items-center gap-2 rounded-full bg-[#1d4ed8] px-5 text-[14px] font-semibold text-white hover:bg-[#1e40af]">View email packages <ArrowRight size={14} /></Link><Link href="/lead-data" className="inline-flex h-11 items-center rounded-full border border-[#d8e1eb] px-5 text-[14px] font-semibold text-[#334155] hover:bg-[#f4f6fa]">Buy lead data</Link></div>
+          <div className="flex flex-wrap gap-2"><Link href="/pricing" className="inline-flex h-11 items-center gap-2 rounded-full bg-[#1d4ed8] px-5 text-[14px] font-semibold text-white hover:bg-[#1e40af]">View email packages <ArrowRight size={14} /></Link></div>
         </div>
       </section>
     </main>

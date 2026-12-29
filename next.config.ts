@@ -23,6 +23,10 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
   },
+  async redirects() {
+    // The lead data store was closed; old links and search results still point here.
+    return [{ source: "/lead-data", destination: "/products", permanent: false }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

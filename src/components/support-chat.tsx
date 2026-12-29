@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Bot, MessageCircle, Send, X } from "lucide-react";
 
 type Msg = { role: "user" | "assistant"; content: string };
-const GREETING: Msg = { role: "assistant", content: "Hi! I'm the MYMAILMARKET assistant. Ask me about campaigns, lead data, domains, hosting or pricing. If I can't help, I'll pass it to our team." };
+const GREETING: Msg = { role: "assistant", content: "Hi! I'm the MYMAILMARKET assistant. Ask me about campaigns, domains, hosting or pricing. If I can't help, I'll pass it to our team." };
 
 export function SupportChat() {
   const [open, setOpen] = useState(false);

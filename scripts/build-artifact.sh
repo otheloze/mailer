@@ -8,12 +8,12 @@
 #
 # This script runs INSIDE the container (see deploy-artifact.ps1 for the
 # orchestrator). It builds at the same absolute path the server uses
-# (/home/jlazxdoi/api) so no container-specific path can leak into the output.
+# (passed in as APP by deploy-artifact.ps1) so no container-specific path can leak into the output.
 #
 # Layout inside the container:
 #   /src    read-only mount of the repository working tree
 #   /out    writable mount where next.tgz is written
-#   $APP    build directory, volume-backed (default /home/jlazxdoi/api)
+#   $APP    build directory, volume-backed (default /home/hqsliljg/api)
 #
 # Environment (all optional except NEXT_PUBLIC_*):
 #   APP, SRC, OUT
@@ -22,7 +22,7 @@
 # =============================================================================
 set -Eeuo pipefail
 
-APP="${APP:-/home/jlazxdoi/api}"
+APP="${APP:-/home/hqsliljg/api}"
 SRC="${SRC:-/src}"
 OUT="${OUT:-/out}"
 

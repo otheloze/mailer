@@ -10,7 +10,6 @@ export { HOSTING_STORE_URL };
 
 const navItems: { label: string; href: string; external?: boolean }[] = [
   { label: "Products", href: "/products" },
-  { label: "Lead data", href: "/lead-data" },
   { label: "Hosting", href: HOSTING_STORE_URL, external: true },
   { label: "Domains", href: "/domains/buy" },
   { label: "Pricing", href: "/pricing" },
@@ -78,14 +77,12 @@ export function SiteFooter() {
           <div><div className="mb-3 font-semibold text-[#111827]">Products</div><ul className="space-y-2 text-[#64748b]">
             <li><Link href="/products#email-marketing" className="hover:text-[#111827]">Email marketing</Link></li>
             <li><Link href="/products#email-discovery" className="hover:text-[#111827]">Email discovery</Link></li>
-            <li><Link href="/lead-data" className="hover:text-[#111827]">Verified lead data</Link></li>
             <li><a href={HOSTING_STORE_URL} target="_blank" rel="noreferrer" className="hover:text-[#111827]">Web hosting</a></li>
             <li><Link href="/domains/buy" className="hover:text-[#111827]">Domains</Link></li>
             <li><Link href="/download" className="hover:text-[#111827]">Download app</Link></li>
           </ul></div>
           <div><div className="mb-3 font-semibold text-[#111827]">Buy</div><ul className="space-y-2 text-[#64748b]">
             <li><Link href="/pricing" className="hover:text-[#111827]">Email packages</Link></li>
-            <li><Link href="/lead-data" className="hover:text-[#111827]">Lead data packages</Link></li>
             <li><Link href="/#mailbox-membership" className="hover:text-[#111827]">Mailbox membership</Link></li>
           </ul></div>
           <div><div className="mb-3 font-semibold text-[#111827]">Account</div><ul className="space-y-2 text-[#64748b]">

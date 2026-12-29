@@ -15,7 +15,7 @@ export async function renderCampaignEmail({
 }) {
   const bodyHtml = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html;
   const hasFooter = html.includes("data-campaign-studio-footer");
-  const hasUnsubscribe = /<a\b[^>]*href=["'][^"']*RESEND_UNSUBSCRIBE_URL/i.test(html);
+  const hasUnsubscribe = /<a\b[^>]*href=["'][^"']*UNSUBSCRIBE_URL/i.test(html);
   return render(createElement(CampaignEmail, {
     bodyHtml,
     previewText,

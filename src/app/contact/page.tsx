@@ -6,7 +6,7 @@ import { SUPPORT_EMAIL } from "@/lib/support";
 
 export const metadata: Metadata = {
   title: "Contact and support",
-  description: "Get help with email campaigns, lead data, domains and hosting. Send us a message or chat with our support assistant.",
+  description: "Get help with email campaigns, domains and hosting. Send us a message or chat with our support assistant.",
   alternates: { canonical: "/contact" },
 };
 
@@ -18,7 +18,7 @@ export default function ContactPage() {
         <section>
           <div className="mb-3 text-[12px] font-semibold uppercase tracking-[.18em] text-[#6478b0]">Help &amp; support</div>
           <h1 className="text-[34px] font-semibold tracking-[-.05em] sm:text-[40px]">We&apos;re here to help.</h1>
-          <p className="mt-3 max-w-md text-[15px] leading-6 text-[#64748b]">Ask a question about campaigns, lead data, domains, hosting or your account. Send us a message and we&apos;ll reply by email.</p>
+          <p className="mt-3 max-w-md text-[15px] leading-6 text-[#64748b]">Ask a question about campaigns, domains, hosting or your account. Send us a message and we&apos;ll reply by email.</p>
           <ul className="mt-8 grid gap-5 text-[14px]">
             <li className="flex gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eef3ff] text-[#3355c9]"><Bot size={18} /></span><span><strong className="block">Instant answers</strong><span className="text-[#64748b]">Use the chat assistant at the bottom right. It can answer common questions and pass anything else to our team.</span></span></li>
             <li className="flex gap-3"><span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#eef3ff] text-[#3355c9]"><Mail size={18} /></span><span><strong className="block">Email</strong><a href={`mailto:${SUPPORT_EMAIL}`} className="text-[#2f4fbf] hover:underline">{SUPPORT_EMAIL}</a></span></li>

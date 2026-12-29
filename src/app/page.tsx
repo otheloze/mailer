@@ -176,13 +176,12 @@ export default async function HomePage() {
         <div className="mx-auto grid max-w-[1320px] gap-10 px-5 py-16 sm:px-8 md:grid-cols-[.95fr_1.05fr] md:items-center md:gap-16 md:py-24 lg:px-10">
           <div>
             <span className="inline-flex items-center gap-2 rounded-full border border-white/15 px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[.14em] text-white/65"><Target size={12} className="text-[#3b82f6]" /> Lead generation</span>
-            <h2 className="mt-5 max-w-xl text-[38px] font-semibold leading-[1.02] tracking-[-.07em] sm:text-[52px]">Build a better list before you send.</h2>
+            <h2 className="mt-5 max-w-xl text-[38px] font-semibold leading-[1.02] tracking-[-.07em] sm:text-[52px]">Find the right businesses to talk to.</h2>
             <p className="mt-4 max-w-md text-[14px] leading-6 text-white/60">Find companies that fit, search business domains for contacts, and check email status in your prospecting workspace.</p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <Link href="/lead-data" className="inline-flex h-11 items-center gap-2 rounded-full bg-[#1d4ed8] px-5 text-[14px] font-semibold text-white transition hover:bg-[#1e40af]">Buy verified lead data <ArrowRight size={14} /></Link>
               <Link href="/leads" className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 px-5 text-[14px] font-semibold text-white transition hover:bg-white/10">Open lead discovery</Link>
             </div>
-            <p className="mt-3 text-[12px] leading-4 text-white/40">Sign in required. Prospect records are separate from subscribed marketing contacts.</p>
+            <p className="mt-3 text-[12px] leading-4 text-white/40">Sign in required. Prospects are not subscribers and cannot be sent campaigns unless they opt in.</p>
           </div>
           <div className="rounded-[26px] border border-white/10 bg-[#17243d] p-4 shadow-[0_30px_90px_-56px_rgba(0,0,0,.8)] sm:p-5">
             <div className="image-zoom relative mb-4 h-[190px] overflow-hidden rounded-[19px] sm:h-[220px]">
@@ -234,9 +233,9 @@ export default async function HomePage() {
           <div className="order-1 md:order-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-[#d9e1d3] bg-white/70 px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[.14em] text-[#1e3a5f]"><Mail size={12} /> Email marketing</span>
             <h2 className="mt-5 max-w-xl text-[38px] font-semibold leading-[1.02] tracking-[-.07em] sm:text-[52px]">Campaigns that feel personal. Results you can understand.</h2>
-            <p className="mt-4 max-w-md text-[14px] leading-6 text-[#64748b]">Create email campaigns, manage opted-in audiences, and follow delivery and engagement in your MYMAILMARKET workspace.</p>
+            <p className="mt-4 max-w-md text-[14px] leading-6 text-[#64748b]">Create email campaigns, manage opted-in audiences, and follow delivery and engagement in your MYMAILMARKET workspace. Campaigns go only to people who agreed to receive them: purchased, rented or scraped lists are not allowed.</p>
             <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-              {["Drag-and-drop email editor", "Resend-powered delivery", "Audience and consent tools", "Campaign event analytics"].map((feature) => <div key={feature} className="flex items-center gap-2 text-[13px] text-[#475569]"><Check size={13} className="text-[#2563eb]" />{feature}</div>)}
+              {["Drag-and-drop email editor", "Reliable campaign delivery", "Audience and consent tools", "Campaign event analytics"].map((feature) => <div key={feature} className="flex items-center gap-2 text-[13px] text-[#475569]"><Check size={13} className="text-[#2563eb]" />{feature}</div>)}
             </div>
             <Link href="/login" className="mt-7 inline-flex h-11 items-center gap-2 rounded-full bg-[#102a43] px-5 text-[14px] font-semibold text-white transition hover:bg-[#173b66]">Open your workspace <ArrowRight size={14} /></Link>
           </div>

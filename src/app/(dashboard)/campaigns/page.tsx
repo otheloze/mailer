@@ -54,7 +54,7 @@ export default async function CampaignsPage() {
           </table>
         </div>
       </div>
-    </> : <EmptyState icon="campaign" title="Send your first email" description="Compose a message like regular email, or design a campaign with images and buttons. It goes to a consented audience through Resend." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/campaigns/compose" className={primaryButton}><PenSquare size={15} /> Compose</Link><Link href="/campaigns/new" className={secondaryButton}><LayoutTemplate size={15} /> Design campaign</Link></div>} />}
+    </> : <EmptyState icon="campaign" title="Send your first email" description="Compose a message like regular email, or design a campaign with images and buttons. It goes to a consented audience." action={<div className="flex flex-wrap justify-center gap-2"><Link href="/campaigns/compose" className={primaryButton}><PenSquare size={15} /> Compose</Link><Link href="/campaigns/new" className={secondaryButton}><LayoutTemplate size={15} /> Design campaign</Link></div>} />}
   </div>;
 }
 

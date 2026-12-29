@@ -1,0 +1,27 @@
+[Unit]
+Description=MYMAILMARKET web app
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/mymailmarket/app.env
+ConditionPathExists=/srv/mymailmarket/current
+
+[Service]
+User=mymailmarket
+Group=mymailmarket
+WorkingDirectory=/srv/mymailmarket/current
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/mymailmarket/app.env
+# "localhost", not 127.0.0.1: Next.js otherwise puts its internal address in sign-in redirects.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H localhost -p 3000
+Restart=always
+RestartSec=3
+TimeoutStopSec=320
+KillMode=mixed
+MemoryMax=1400M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

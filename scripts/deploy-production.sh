@@ -431,11 +431,14 @@ ENV_REQUIRED=(
   NEXT_PUBLIC_SUPABASE_URL
   NEXT_PUBLIC_SUPABASE_ANON_KEY
   SUPABASE_SERVICE_ROLE_KEY
-  RESEND_API_KEY
+  UNSUBSCRIBE_SECRET
+  WORKER_SECRET
 )
 # Read in src/ but legitimately optional (features degrade or return 503).
 ENV_OPTIONAL=(
-  RESEND_WEBHOOK_SECRET
+  SES_CONFIGURATION_SET
+  SES_EVENTS_QUEUE_URL
+  AWS_REGION
   PLATFORM_SENDER_EMAIL
   ORDER_FROM_EMAIL
   ORDER_NOTIFICATION_EMAIL
@@ -790,7 +793,7 @@ summary() {
   cat <<EOF
 ${C_BOLD}Still to confirm outside this script${C_RESET}
   - Supabase Auth -> URL Configuration: add https://${DOMAIN}/auth/callback to redirect URLs
-  - Resend / PayPal / Paystack webhooks -> point at https://${DOMAIN}/api/webhooks/*
+  - PayPal / Paystack webhooks -> point at https://${DOMAIN}/api/webhooks/*
   - Apache ProxyTimeout: the campaign send route exceeds the default; ask the host to raise it
   - X-Forwarded-Proto must be forwarded or the auth callback builds http redirects
 EOF

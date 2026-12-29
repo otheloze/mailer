@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getResend } from "@/lib/resend";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isBoughtList } from "@/lib/sending-policy";
 
 const emailSchema = z.string().email().max(254).transform((value) => value.trim().toLowerCase());
 const contactFields = z.object({
@@ -54,6 +55,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid contact data." }, { status: 400 });
   const contacts = "contacts" in parsed.data ? parsed.data.contacts : [parsed.data];
   const consentSource = parsed.data.consentSource;
+  if (isBoughtList(consentSource)) return NextResponse.json({ error: "Purchased, rented or scraped lists are not allowed. Add only people who agreed to receive your emails." }, { status: 400 });
   const groupedContacts = contacts.map((contact) => ({
     ...contact,
     emails: [...new Set([...(contact.emails ?? []), ...(contact.email ? [contact.email] : [])])],
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
 
   const audienceIds = [...new Set(contacts.map((contact) => contact.audienceId).filter((id): id is string => !!id))];
   if (audienceIds.length) {
-    const { data: ownedAudiences, error } = await supabase.from("audiences").select("id,resend_segment_id").eq("user_id", user.id).in("id", audienceIds);
+    const { data: ownedAudiences, error } = await supabase.from("audiences").select("id").eq("user_id", user.id).in("id", audienceIds);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if ((ownedAudiences ?? []).length !== audienceIds.length) return NextResponse.json({ error: "Selected audience does not belong to this workspace." }, { status: 403 });
   }
@@ -91,6 +93,16 @@ export async function POST(request: Request) {
   });
   if (!unique.length) return NextResponse.json({ created: 0, duplicates: duplicateAddresses, contacts: [] });
 
+  // Addresses that opted out, bounced or complained before keep that status when they are added again.
+  const newEmails = unique.flatMap((contact) => contact.emails);
+  const blocked = new Map<string, "unsubscribed" | "bounced" | "complained">();
+  for (let offset = 0; offset < newEmails.length; offset += 100) {
+    const { data: suppressed, error: suppressedError } = await createAdminClient().from("email_suppressions").select("email,reason").in("email", newEmails.slice(offset, offset + 100));
+    if (suppressedError) return NextResponse.json({ error: suppressedError.message }, { status: 500 });
+    for (const row of suppressed ?? []) blocked.set(row.email, row.reason);
+  }
+  const statusOf = (email: string) => blocked.get(email) ?? ("subscribed" as const);
+
   const rows = unique.map((contact) => ({
     user_id: user.id,
     email: contact.emails[0],
@@ -98,7 +110,7 @@ export async function POST(request: Request) {
     last_name: contact.lastName?.trim() || null,
     audience_id: contact.audienceId ?? null,
     tags: contact.tags ?? [],
-    status: "subscribed" as const,
+    status: statusOf(contact.emails[0]),
     consent_at: new Date().toISOString(),
     consent_source: consentSource,
   }));
@@ -115,7 +127,7 @@ export async function POST(request: Request) {
       contact_id: parent.id,
       user_id: user.id,
       email,
-      status: "subscribed" as const,
+      status: statusOf(email),
       consent_at: rows.find((row) => row.email === contact.emails[0])?.consent_at,
       consent_source: consentSource,
       is_primary: index === 0,
@@ -123,63 +135,14 @@ export async function POST(request: Request) {
   });
   const { data: insertedAddresses, error: addressError } = await supabase.from("contact_emails")
     .insert(addressRows)
-    .select("id,contact_id,email,status,consent_at,consent_source,resend_contact_id,is_primary");
+    .select("id,contact_id,email,status,consent_at,consent_source,is_primary");
   if (addressError) {
     const { error: cleanupError } = await supabase.from("contacts").delete().in("id", (inserted ?? []).map((contact) => contact.id)).eq("user_id", user.id);
     const cleanup = cleanupError ? ` Cleanup also failed: ${cleanupError.message}` : "";
     return NextResponse.json({ error: `Could not save contact email addresses: ${addressError.message}.${cleanup}` }, { status: 500 });
   }
 
-  let syncWarning: string | undefined;
-  if (process.env.RESEND_API_KEY) {
-    const audienceResult = await supabase.from("audiences").select("id,name,resend_segment_id").eq("user_id", user.id);
-    if (audienceResult.error) syncWarning = `Saved locally; could not check Resend Segment mappings: ${audienceResult.error.message}`;
-    else {
-      const audiences = new Map((audienceResult.data ?? []).map((audience) => [audience.id, audience.resend_segment_id]));
-      const failures: string[] = [];
-      for (let offset = 0; offset < (insertedAddresses ?? []).length; offset += 10) {
-        const batch = (insertedAddresses ?? []).slice(offset, offset + 10);
-        const results = await Promise.allSettled(batch.map(async (address) => {
-          const contact = contactsByPrimaryEmail.get(address.email)
-            ?? (inserted ?? []).find((item) => item.id === address.contact_id);
-          if (!contact) throw new Error("Could not match an email address to its contact.");
-          const segmentId = contact.audience_id ? audiences.get(contact.audience_id) : null;
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const { data, error: resendError } = await getResend().contacts.create({
-              email: address.email,
-              firstName: contact.first_name ?? undefined,
-              lastName: contact.last_name ?? undefined,
-              unsubscribed: false,
-              ...(segmentId ? { segments: [{ id: segmentId }] } : {}),
-            });
-            if (!resendError) {
-              if (data?.id) {
-                const { error: saveIdError } = await supabase.from("contact_emails").update({ resend_contact_id: data.id })
-                  .eq("id", address.id)
-                  .eq("user_id", user.id);
-                if (saveIdError) throw new Error(saveIdError.message);
-                if (address.is_primary) {
-                  const { error: savePrimaryIdError } = await supabase.from("contacts").update({ resend_contact_id: data.id })
-                    .eq("id", contact.id)
-                    .eq("user_id", user.id);
-                  if (savePrimaryIdError) throw new Error(savePrimaryIdError.message);
-                }
-              }
-              return;
-            }
-            const retryable = /rate|429|temporar|timeout|unavailable|internal|5\d\d/i.test(resendError.message);
-            if (!retryable || attempt === 2) throw new Error(resendError.message);
-            await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
-          }
-        }));
-        const failure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
-        if (failure) failures.push(failure.reason instanceof Error ? failure.reason.message : "unknown Resend sync error");
-      }
-      if (failures.length) syncWarning = `Saved locally; Resend sync failed for ${failures.length} email address(es): ${failures[0]}`;
-      const localOnlyCount = (inserted ?? []).filter((contact) => contact.audience_id && !audiences.get(contact.audience_id)).length;
-      if (localOnlyCount) syncWarning = [syncWarning, `${localOnlyCount} contact(s) were added to a local-only audience; sync that audience to Resend before sending.`].filter(Boolean).join(" ");
-    }
-  }
+  const blockedWarning = blocked.size ? `${blocked.size} address${blocked.size === 1 ? "" : "es"} previously unsubscribed, bounced or complained and will not be emailed.` : undefined;
   const { error: activityError } = await supabase.from("activity_logs").insert({ user_id: user.id, action: "contacts.created", entity_type: "contact", details: { count: inserted?.length ?? 0 } });
   const addressesByContact = new Map<string, typeof insertedAddresses>();
   for (const address of insertedAddresses ?? []) {
@@ -200,6 +163,6 @@ export async function POST(request: Request) {
     duplicates: duplicateAddresses,
     contacts: contactsWithAddresses,
     contact: "contacts" in parsed.data ? undefined : contactsWithAddresses[0],
-    warning: [duplicateWarning, syncWarning, activityError ? `Saved contacts, but activity logging failed: ${activityError.message}` : undefined].filter(Boolean).join(" ") || undefined,
+    warning: [duplicateWarning, blockedWarning, activityError ? `Saved contacts, but activity logging failed: ${activityError.message}` : undefined].filter(Boolean).join(" ") || undefined,
   }, { status: 201 });
 }

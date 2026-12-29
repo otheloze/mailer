@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getResend } from "@/lib/resend";
+import { getDomainStatus } from "@/lib/email";
 import { getAllowedSenderDomains, resolveSenderForSave } from "@/lib/sender-domains";
 
 const schema = z.object({
@@ -31,7 +31,7 @@ export async function GET() {
     supabase.from("campaigns").select("id", { count: "exact", head: true }).eq("user_id", user.id),
   ]);
   if (profile.error || contactCount.error || campaignCount.error) return NextResponse.json({ error: profile.error?.message ?? contactCount.error?.message ?? campaignCount.error?.message }, { status: 500 });
-  return NextResponse.json({ profile: profile.data, email: user.email, counts: { contacts: contactCount.count ?? 0, campaigns: campaignCount.count ?? 0 }, integrations: { supabase: true, resend: Boolean(process.env.RESEND_API_KEY), webhook: Boolean(process.env.RESEND_WEBHOOK_SECRET) } });
+  return NextResponse.json({ profile: profile.data, email: user.email, counts: { contacts: contactCount.count ?? 0, campaigns: campaignCount.count ?? 0 }, integrations: { supabase: true, sending: Boolean(process.env.SES_CONFIGURATION_SET && process.env.UNSUBSCRIBE_SECRET), tracking: Boolean(process.env.SES_EVENTS_QUEUE_URL) } });
 }
 
 export async function PATCH(request: Request) {
@@ -53,12 +53,14 @@ export async function POST() {
   if (!supabase) return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
-  if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: "RESEND_API_KEY is not configured." }, { status: 503 });
-  // All workspaces share one Resend account, so only show the domains this user was granted.
+  // All workspaces share one mail service, so only show the domains this user was granted.
   const { domains: granted, error: grantError } = await getAllowedSenderDomains(supabase, user.id);
   if (grantError) return NextResponse.json({ error: grantError }, { status: 500 });
-  const { data, error } = await getResend().domains.list();
-  if (error) return NextResponse.json({ error: error.message }, { status: 502 });
-  const domains = (data?.data ?? []).filter((domain) => granted.has(domain.name.toLowerCase()));
-  return NextResponse.json({ connected: true, domains: domains.map((domain) => ({ id: domain.id, name: domain.name, status: domain.status })) });
+  try {
+    const domains = await Promise.all([...granted].map(async (name) => ({ id: name, name, status: (await getDomainStatus(name)).verified ? "verified" : "not verified" })));
+    return NextResponse.json({ connected: true, domains });
+  } catch (reason) {
+    console.error("Could not check sender domains:", reason instanceof Error ? reason.message : reason);
+    return NextResponse.json({ error: "Could not check your domains right now." }, { status: 502 });
+  }
 }

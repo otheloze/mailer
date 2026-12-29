@@ -1,1 +1,2 @@
-onthe
+-- INCOMPLETE: the original contents of this migration were never committed (the file only held a stray word).
+-- It should create public.claim_guest_subscription_payments, which src/ calls. Export it from the live database.

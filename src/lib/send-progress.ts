@@ -1,4 +1,4 @@
-// Recipient statuses written by the Resend webhook (src/app/api/webhooks/resend).
+// Recipient statuses written by the send queue and mail events (src/lib/send-queue.ts, mail-events.ts).
 // A recipient's status is the furthest point it has reached, so the
 // cumulative counters below add up the statuses at or beyond each stage.
 export const RECIPIENT_STATUSES = [
@@ -18,7 +18,7 @@ export type SendProgress = {
   bounced: number;
   complained: number;
   failed: number;
-  /** Recipients Resend has finished with (delivered or failed one way or another). */
+  /** Recipients that are finished (delivered or failed one way or another). */
   finished: number;
   /** True once nothing is waiting to go out. */
   done: boolean;

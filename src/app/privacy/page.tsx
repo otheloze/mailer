@@ -40,7 +40,7 @@ export default function PrivacyPage() {
         </nav>
 
         <h2 id="who-we-are" className={h2}>1. Who we are</h2>
-        <p className="mt-2">MYMAILMARKET (mymailmarket.com) provides email marketing, business lead data, domain and hosting services. MYMAILMARKET is responsible for the personal data described in this policy. Questions about this policy can be sent through our <a className={link} href="/contact">contact page</a>.</p>
+        <p className="mt-2">MYMAILMARKET (mymailmarket.com) provides email marketing, business email discovery, domain and hosting services. MYMAILMARKET is responsible for the personal data described in this policy. Questions about this policy can be sent through our <a className={link} href="/contact">contact page</a>.</p>
 
         <h2 id="what-we-collect" className={h2}>2. Information we collect</h2>
         <ul className={list}>
@@ -97,7 +97,7 @@ export default function PrivacyPage() {
         <p className="mt-2">We share data only with the providers needed to run the service, and only for that purpose:</p>
         <ul className={list}>
           <li><strong>Supabase:</strong> database and sign-in.</li>
-          <li><strong>Resend:</strong> sending and tracking emails.</li>
+          <li><strong>Amazon Web Services (Amazon SES):</strong> sending and tracking emails.</li>
           <li><strong>PayPal and Paystack:</strong> payments.</li>
           <li><strong>Hunter:</strong> business email discovery and verification you request.</li>
           <li><strong>Anthropic:</strong> the support assistant answers the messages you send it.</li>

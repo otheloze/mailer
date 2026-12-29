@@ -75,7 +75,7 @@ export function CampaignEditor({ campaign, audiences, defaults, template, sender
       const response = await fetch(id ? `/api/campaigns/${id}` : "/api/campaigns", { method: id ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not save your campaign.");
       if (!id) { setId(result.campaign.id); window.history.replaceState(null, "", `/campaigns/${result.campaign.id}`); }
-      setNotice(campaign?.status === "scheduled" ? "Changes saved. Reschedule to apply them to the queued Resend broadcast." : "Draft saved."); return result.campaign.id as string;
+      setNotice(campaign?.status === "scheduled" ? "Changes saved. Reschedule to apply them to the queued campaign." : "Draft saved."); return result.campaign.id as string;
     } finally { setBusy(false); }
   }
   async function saveButton() { try { await save(); } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not save campaign."); } }
@@ -86,7 +86,7 @@ export function CampaignEditor({ campaign, audiences, defaults, template, sender
         const campaignId = canEdit ? await save() : id; if (!campaignId) return;
         const response = await fetch(`/api/campaigns/${campaignId}/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ testEmail }) });
         const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Test send failed.");
-        setNotice(`Test accepted by Resend. Email ID: ${result.id ?? "pending"}`);
+        setNotice(`Test email sent. Email ID: ${result.id ?? "pending"}`);
       } catch (reason) { setError(reason instanceof Error ? reason.message : "Test send failed."); }
       return;
     }
@@ -96,12 +96,12 @@ export function CampaignEditor({ campaign, audiences, defaults, template, sender
     try { scheduledAt = scheduleAt ? fromTimeZoneInput(scheduleAt, timeZone) : undefined; }
     catch (reason) { setError(reason instanceof Error ? reason.message : "Invalid schedule time."); return; }
     if (scheduledAt && new Date(scheduledAt) <= new Date()) { setError("Choose a future schedule time."); return; }
-    if (!window.confirm(scheduledAt ? "Schedule this campaign with Resend?" : "Send this campaign to your subscribed audience now?")) return;
+    if (!window.confirm(scheduledAt ? "Schedule this campaign?" : "Send this campaign to your subscribed audience now?")) return;
     try {
       const campaignId = await save(); if (!campaignId) return;
       const response = await fetch(`/api/campaigns/${campaignId}/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scheduledAt }) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error ?? "Could not send campaign.");
-      setNotice(`${result.scheduledAt ? "Campaign scheduled with Resend." : `Resend accepted the broadcast for ${result.eligibleContacts} locally subscribed contacts. Delivery will be confirmed by webhook events.`}${result.warning ? ` ${result.warning}` : ""}`);
+      setNotice(`${result.scheduledAt ? "Campaign scheduled." : `Sending to ${result.eligibleContacts} subscribed contacts. Delivery is confirmed as it happens.`}${result.warning ? ` ${result.warning}` : ""}`);
       // Open the campaign so its live sending progress is visible.
       if (!result.scheduledAt) window.location.assign(`/campaigns/${campaignId}`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not send campaign."); }
@@ -164,13 +164,13 @@ export function CampaignEditor({ campaign, audiences, defaults, template, sender
               </div>}
           </div>
         </section>
-        {canEdit && <div className="rounded-xl border border-line bg-white p-4 shadow-soft dark:border-[#2a2a27] dark:bg-[#171716]"><h2 className="text-[14px] font-semibold">Delivery</h2><p className="mt-1 text-[14px] text-muted">Campaigns send through Resend to the selected Segment. Schedule times use your workspace timezone ({timeZone}). Opens can be affected by mail privacy features; delivery metrics update from verified webhooks.</p><div className="mt-3 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-[13px] text-muted">{campaign?.status === "scheduled" ? "New schedule time" : "Schedule (optional)"}<input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} className="h-9 rounded-lg border border-line bg-white px-2 text-xs dark:border-[#30302d] dark:bg-[#222220]" /></label><button onClick={() => void send()} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white disabled:opacity-50"><Send size={14} />{campaign?.status === "scheduled" ? "Save & reschedule" : scheduleAt ? "Schedule campaign" : "Send campaign"}<ArrowRight size={13} /></button></div></div>}
+        {canEdit && <div className="rounded-xl border border-line bg-white p-4 shadow-soft dark:border-[#2a2a27] dark:bg-[#171716]"><h2 className="text-[14px] font-semibold">Delivery</h2><p className="mt-1 text-[14px] text-muted">Campaigns go to the subscribed contacts in the selected audience. Schedule times use your workspace timezone ({timeZone}). Opens can be affected by mail privacy features; delivery results update as they are confirmed.</p><div className="mt-3 flex flex-wrap items-end gap-3"><label className="grid gap-1 text-[13px] text-muted">{campaign?.status === "scheduled" ? "New schedule time" : "Schedule (optional)"}<input type="datetime-local" value={scheduleAt} onChange={(event) => setScheduleAt(event.target.value)} className="h-9 rounded-lg border border-line bg-white px-2 text-xs dark:border-[#30302d] dark:bg-[#222220]" /></label><button onClick={() => void send()} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white disabled:opacity-50"><Send size={14} />{campaign?.status === "scheduled" ? "Save & reschedule" : scheduleAt ? "Schedule campaign" : "Send campaign"}<ArrowRight size={13} /></button></div></div>}
         {notice && <div role="status" className="rounded-lg border border-[#d7e8df] bg-[#f1faf5] px-4 py-3 text-xs text-[#26714f]">{notice}</div>}
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>}
       </div>
       <aside className="space-y-3">
         <div className="rounded-xl border border-line bg-white p-4 shadow-soft dark:border-[#2a2a27] dark:bg-[#171716]"><h2 className="text-[14px] font-semibold">Before you send</h2><ul className="mt-3 space-y-3 text-[14px] text-muted"><Checklist done={Boolean(name.trim())} label="Name your campaign" /><Checklist done={Boolean(subject.trim())} label="Add a subject line" /><Checklist done={Boolean(fromEmail.trim())} label="Set a sender address" /><Checklist done={Boolean(audienceId)} label="Choose an audience" /><Checklist done={blocks.length > 0 || htmlMode} label="Design your email" /></ul></div>
-        <div className="rounded-xl border border-[#dbeafe] bg-[#eff6ff] p-4 dark:border-[#332e52] dark:bg-[#211e30]"><h3 className="text-[14px] font-semibold text-[#1e40af] dark:text-[#bfdbfe]">Marketing compliance</h3><p className="mt-1.5 text-[13px] leading-4 text-[#7065ad] dark:text-[#b2aaf1]">Resend’s unsubscribe placeholder is included automatically. Add your company mailing address under Settings before sending. Contacts with unsubscribe, bounce, or complaint status are excluded from local audience counts; Resend applies its own suppressions.</p></div>
+        <div className="rounded-xl border border-[#dbeafe] bg-[#eff6ff] p-4 dark:border-[#332e52] dark:bg-[#211e30]"><h3 className="text-[14px] font-semibold text-[#1e40af] dark:text-[#bfdbfe]">Marketing compliance</h3><p className="mt-1.5 text-[13px] leading-4 text-[#7065ad] dark:text-[#b2aaf1]">A personal unsubscribe link is included automatically. Add your company mailing address under Settings before sending. Contacts with unsubscribe, bounce, or complaint status are never emailed.</p></div>
         {campaign?.status === "scheduled" && campaign.scheduled_at && <div className="rounded-xl border border-line bg-white p-4 text-[14px] dark:border-[#2a2a27] dark:bg-[#171716]"><div className="font-semibold">Scheduled for</div><div className="mt-1 text-muted">{new Date(campaign.scheduled_at).toLocaleString()}</div></div>}
       </aside>
     </div>
@@ -193,7 +193,7 @@ function renderEmail(blocks: Block[], footer: string) {
     }
   }).join("\n");
   const footerContent = footer ? `${escapeHtml(footer).replaceAll("\n", "<br>")}<br>` : "";
-  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><style>@media(max-width:600px){.email-content{padding:24px!important}}</style></head><body style="margin:0;background:#f6f6f3;padding:24px 12px"><div class="email-content" style="max-width:600px;margin:0 auto;padding:40px;background:#fff;border-radius:10px;font-family:Arial,sans-serif">${content}<p style="margin:32px 0 0;padding-top:18px;border-top:1px solid #eee;color:#888;font:11px/1.5 Arial,sans-serif">${footerContent}You received this message because you subscribed to our updates.<br><a href="{{{RESEND_UNSUBSCRIBE_URL}}}" style="color:#1d4ed8">Unsubscribe</a></p><span style="display:none" data-campaign-studio-footer="true"></span></div></body></html>`;
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><style>@media(max-width:600px){.email-content{padding:24px!important}}</style></head><body style="margin:0;background:#f6f6f3;padding:24px 12px"><div class="email-content" style="max-width:600px;margin:0 auto;padding:40px;background:#fff;border-radius:10px;font-family:Arial,sans-serif">${content}<p style="margin:32px 0 0;padding-top:18px;border-top:1px solid #eee;color:#888;font:11px/1.5 Arial,sans-serif">${footerContent}You received this message because you subscribed to our updates.<br><a href="{{{UNSUBSCRIBE_URL}}}" style="color:#1d4ed8">Unsubscribe</a></p><span style="display:none" data-campaign-studio-footer="true"></span></div></body></html>`;
 }
 function textFromBlocks(blocks: Block[]) { return blocks.filter((block) => ["heading", "text", "button"].includes(block.type)).map((block) => block.type === "button" ? `${block.content}: ${block.url ?? ""}` : block.content).join("\n\n"); }
 function htmlToText(html: string) {

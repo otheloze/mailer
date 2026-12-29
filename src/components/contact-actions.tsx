@@ -8,7 +8,7 @@ export type ContactEmail = { id: string; email: string; status: string; consent_
 export type Contact = { id: string; email: string; first_name: string | null; last_name: string | null; status: string; tags: string[]; created_at: string; audience_id: string | null; consent_at?: string | null; consent_source?: string | null; contact_emails?: ContactEmail[] };
 export type Audience = { id: string; name: string };
 
-// Each request stays small because the server copies every new address to Resend before it answers.
+// Each request stays small so progress can be shown and the server answers quickly.
 const ADD_CHUNK = 50;
 
 export type AddProgress = { done: number; total: number; created: number; skipped: number };
@@ -72,7 +72,7 @@ export function DeleteContactsModal({ ids, close, removed, finished }: { ids: st
       setProgress({ done, deleted, failed: failures.length, running: true });
     }
     setProgress({ done, deleted, failed: failures.length, running: false });
-    const summary = `Deleted ${formatNumber(deleted)} contact${deleted === 1 ? "" : "s"}.${failures.length ? ` ${formatNumber(failures.length)} address${failures.length === 1 ? "" : "es"} could not leave their Resend Segment, so those contacts were kept (first: ${failures[0].email}, ${failures[0].error}).` : ""}${cancelled.current ? " Stopped before the end." : ""}`;
+    const summary = `Deleted ${formatNumber(deleted)} contact${deleted === 1 ? "" : "s"}.${cancelled.current ? " Stopped before the end." : ""}`;
     finished(summary);
     if (!cancelled.current && !failedRequest && !failures.length) close();
   }
@@ -81,12 +81,12 @@ export function DeleteContactsModal({ ids, close, removed, finished }: { ids: st
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/35 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !running) close(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="delete-contacts-title" className="w-full max-w-[460px] rounded-2xl border border-line bg-white p-5 shadow-xl dark:border-[#30302d] dark:bg-[#191918]">
       <div className="flex items-start justify-between"><h2 id="delete-contacts-title" className="text-[16px] font-semibold">Delete {formatNumber(ids.length)} contact{ids.length === 1 ? "" : "s"}?</h2><button type="button" aria-label="Close" disabled={running} onClick={close} className="rounded-md p-1 text-muted disabled:opacity-40"><X size={17} /></button></div>
-      <p className="mt-2 text-[14px] leading-6 text-muted">They are removed from your contact list and from any Resend Segment they belong to. This can&apos;t be undone, so export your contacts first if you might need them.</p>
+      <p className="mt-2 text-[14px] leading-6 text-muted">They are removed from your contact list. This can&apos;t be undone, so export your contacts first if you might need them.</p>
       {needsTyping && !progress && <label className="mt-4 grid gap-1 text-[14px] font-medium text-[#686863]">Type DELETE to confirm<input value={typed} onChange={(event) => setTyped(event.target.value)} autoFocus className="h-9 rounded-lg border border-line bg-white px-3 font-mono text-xs outline-none focus:border-red-300 dark:border-[#30302d] dark:bg-[#222220]" /></label>}
       {progress && <div className="mt-4">
         <div className="flex justify-between text-[13px] text-muted tabular-nums"><span>{running ? "Deleting…" : "Finished"} {formatNumber(progress.done)} of {formatNumber(ids.length)}</span><span>{percent}%</span></div>
         <div role="progressbar" aria-valuemin={0} aria-valuemax={ids.length} aria-valuenow={progress.done} className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[#eef1f5] dark:bg-[#262624]"><div className="h-full rounded-full bg-red-600 transition-[width] duration-500" style={{ width: `${percent}%` }} /></div>
-        <div className="mt-1.5 text-[12px] text-muted tabular-nums">{formatNumber(progress.deleted)} deleted{progress.failed ? ` · ${formatNumber(progress.failed)} kept (Resend error)` : ""}</div>
+        <div className="mt-1.5 text-[12px] text-muted tabular-nums">{formatNumber(progress.deleted)} deleted{progress.failed ? ` · ${formatNumber(progress.failed)} failed` : ""}</div>
       </div>}
       {error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}
       <div className="mt-5 flex justify-end gap-2">

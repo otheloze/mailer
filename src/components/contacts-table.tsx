@@ -324,7 +324,7 @@ function ContactModal({ audiences, close, created, contact }: { audiences: Audie
         <Field name="tags" label="Tags (comma separated)" defaultValue={contact?.tags.join(", ") ?? ""} className="sm:col-span-2" />
         {!contact && <Field name="consentSource" label="Consent source (e.g. signup form)" required className="sm:col-span-2" />}
       </div>
-      {!contact && <label className="mt-4 flex cursor-pointer items-start gap-2 text-[14px] leading-5 text-[#6e6e67]"><input name="consent" type="checkbox" required className="mt-1 accent-[#1d4ed8]" />I confirm each email address above has permission to receive marketing emails.</label>}
+      {!contact && <label className="mt-4 flex cursor-pointer items-start gap-2 text-[14px] leading-5 text-[#6e6e67]"><input name="consent" type="checkbox" required className="mt-1 accent-[#1d4ed8]" />I confirm the owner of each address above agreed to receive marketing emails from us. Purchased, rented or scraped lists are not allowed.</label>}
       {!contact && <CheckFirstToggle checked={checkFirst} onChange={setCheckFirst} disabled={working} />}
       {review && <><CheckSummary results={review.results} done={review.results.length} total={review.results.length} running={false} /><FlaggedChoice results={review.results} choose={choose} disabled={busy} /></>}
       {error && <p role="alert" className="mt-3 text-xs text-red-600">{error}</p>}
@@ -411,7 +411,7 @@ function BulkAddModal({ audiences, close, added }: { audiences: Audience[]; clos
         <label className="grid gap-1 text-[14px] font-medium text-[#686863]">Tags (comma separated)<input value={tags} onChange={(event) => setTags(event.target.value)} disabled={running} className="h-9 rounded-lg border border-line bg-white px-3 text-xs outline-none focus:border-[#93c5fd] dark:border-[#30302d] dark:bg-[#222220]" /></label>
         <label className="grid gap-1 text-[14px] font-medium text-[#686863] sm:col-span-2">Consent source (e.g. signup form)<input value={consentSource} onChange={(event) => setConsentSource(event.target.value)} required minLength={2} maxLength={200} disabled={running} className="h-9 rounded-lg border border-line bg-white px-3 text-xs outline-none focus:border-[#93c5fd] dark:border-[#30302d] dark:bg-[#222220]" /></label>
       </div>
-      <label className="mt-4 flex cursor-pointer items-start gap-2 text-[14px] leading-5 text-[#6e6e67]"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required disabled={running} className="mt-1 accent-[#1d4ed8]" />I confirm every address above has permission to receive marketing emails.</label>
+      <label className="mt-4 flex cursor-pointer items-start gap-2 text-[14px] leading-5 text-[#6e6e67]"><input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} required disabled={running} className="mt-1 accent-[#1d4ed8]" />I confirm the owner of every address above agreed to receive marketing emails from us. Purchased, rented or scraped lists are not allowed.</label>
       <CheckFirstToggle checked={checkFirst} onChange={setCheckFirst} disabled={running || reviewing} />
       {checkProgress && <CheckSummary results={checkProgress.results} done={checkProgress.done} total={emails.length} running={checkProgress.running} />}
       {reviewing && checkProgress && <FlaggedChoice results={checkProgress.results} choose={choose} />}

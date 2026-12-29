@@ -49,7 +49,7 @@ export default function LoginPage() {
         <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/[.08] px-3 py-1.5 text-[12px] font-semibold uppercase tracking-[.17em] text-[#d3e1ff] backdrop-blur-md"><span className="size-1.5 rounded-full bg-[#9bb8ff]" /> Email that feels personal</div>
         <h1 className="text-[clamp(2.8rem,5vw,4.6rem)] font-semibold leading-[1.02] tracking-[-.065em]">Make every<br />message matter.</h1>
         <p className="mt-5 max-w-sm text-[13px] leading-6 text-white/70">A thoughtful workspace for finding the right people and building stronger relationships with your audience.</p>
-        <div className="mt-8 flex flex-wrap gap-2"><span className="rounded-full border border-white/20 bg-white/[.07] px-3 py-1.5 text-[12px] text-white/75">Resend-powered delivery</span><span className="rounded-full border border-white/20 bg-white/[.07] px-3 py-1.5 text-[12px] text-white/75">Built for focus</span></div>
+        <div className="mt-8 flex flex-wrap gap-2"><span className="rounded-full border border-white/20 bg-white/[.07] px-3 py-1.5 text-[12px] text-white/75">Reliable delivery</span><span className="rounded-full border border-white/20 bg-white/[.07] px-3 py-1.5 text-[12px] text-white/75">Built for focus</span></div>
       </div>
       <p className="relative text-[12px] text-white/55">© 2026 MYMAILMARKET. Built for your workspace.</p>
     </div>

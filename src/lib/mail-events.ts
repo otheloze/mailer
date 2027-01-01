@@ -46,8 +46,11 @@ export function parseMailEvent(body: string): MailEvent | null {
   } else if (kind === "Bounce") {
     // Only permanent bounces block the address; a full mailbox or an outage may clear up.
     const permanent = section.bounceType === "Permanent";
-    type = !permanent ? "email.failed" : /SuppressionList|^Suppressed$/.test(section.bounceSubType ?? "") ? "email.suppressed" : "email.bounced";
-    suppress = permanent ? "bounced" : null;
+    // SES Auto Validation stopped it before sending. That is a prediction, not a bounce, so it neither
+    // blocks the address for good nor counts against the sender.
+    const predicted = section.bounceSubType === "EmailValidationSuppressed";
+    type = !permanent ? "email.failed" : predicted || /SuppressionList|^Suppressed$/.test(section.bounceSubType ?? "") ? "email.suppressed" : "email.bounced";
+    suppress = permanent && !predicted ? "bounced" : null;
   } else return null;
 
   const occurredAt = section.timestamp ?? mail.timestamp ?? "";

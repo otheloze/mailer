@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { reserveCredits, settleCredits } from "@/lib/credits";
+import { hunterLeadStatus } from "@/lib/email-verdicts";
 
 type HunterVerification = {
   data?: { status?: string; result?: string; score?: number };
@@ -49,11 +50,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     return NextResponse.json({ error: `${message}${refundError ? ` Credit release failed: ${refundError}` : ""}` }, { status: refundError ? 500 : response.status === 429 ? 429 : 502 });
   }
 
-  const rawStatus = `${result.data.status ?? ""} ${result.data.result ?? ""}`.toLowerCase();
-  const emailStatus = /deliverable|valid/.test(rawStatus) ? "valid"
-    : /undeliverable|invalid/.test(rawStatus) ? "invalid"
-    : /risky|accept_all|webmail/.test(rawStatus) ? "risky"
-    : "unknown";
+  const emailStatus = hunterLeadStatus(result.data.status, result.data.result);
   const verifiedAt = new Date().toISOString();
   const { data: updated, error: updateError } = await supabase.from("prospect_leads")
     .update({

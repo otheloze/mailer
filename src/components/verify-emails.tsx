@@ -9,7 +9,7 @@ import { extractEmails } from "@/lib/email-list";
 import type { EmailCheck } from "@/lib/email-check";
 import { countVerdicts, keepByPolicy, type KeepPolicy } from "@/lib/email-verdicts";
 import { addContactsInChunks, DeleteContactsModal, type AddProgress, type Audience } from "@/components/contact-actions";
-import { CheckSummary, checkAddresses, DownloadReportButton, VERIFY_CHUNK } from "@/components/email-check-ui";
+import { CheckSummary, checkAddresses, DownloadReportButton, MailboxOption, VERIFY_CHUNK } from "@/components/email-check-ui";
 
 /** The website checks up to 1,000 new addresses at a time; the desktop app up to its bulk limit. */
 export const WEB_MAX_VERIFY = 1000;
@@ -18,17 +18,19 @@ const input = "h-9 rounded-lg border border-line bg-white px-3 text-xs outline-n
 const label = "grid gap-1 text-[14px] font-medium text-[#686863]";
 const card = "rounded-xl border border-line bg-white p-5 shadow-soft dark:border-[#2a2a27] dark:bg-[#171716]";
 
-export function VerifyEmails({ audiences, savedCount }: { audiences: Audience[]; savedCount: number }) {
-  const [tab, setTab] = useState<"new" | "saved">("new");
+export function VerifyEmails({ audiences, savedCount, mailboxCheck, pausedReason }: { audiences: Audience[]; savedCount: number; mailboxCheck: boolean; pausedReason: string | null }) {
+  const [tab, setTab] = useState<"new" | "saved">(pausedReason ? "saved" : "new");
   return <div>
+    {pausedReason && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[14px] leading-6 text-amber-900 dark:border-[#5a4a26] dark:bg-[#2a2416] dark:text-[#f0cf8a]"><strong className="font-semibold">Your sending is paused:</strong> {pausedReason}. If you like, check your saved contacts here and delete the undeliverable ones{mailboxCheck ? ". The optional mailbox check finds the most" : ""}. Then contact support to have sending resumed.</div>}
     <div role="tablist" className="mb-4 inline-flex rounded-lg border border-line bg-white p-1 dark:border-[#2a2a27] dark:bg-[#171716]">
       {([["new", "Check new addresses"], ["saved", "Check saved contacts"]] as const).map(([id, text]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn("h-8 rounded-md px-3 text-xs font-medium", tab === id ? "bg-[#1d4ed8] text-white" : "text-muted hover:text-ink")}>{text}</button>)}
     </div>
-    {tab === "new" ? <CheckNew audiences={audiences} /> : <CheckSaved savedCount={savedCount} />}
+    {tab === "new" ? <CheckNew audiences={audiences} mailboxCheck={mailboxCheck} /> : <CheckSaved savedCount={savedCount} mailboxCheck={mailboxCheck} />}
   </div>;
 }
 
-function CheckNew({ audiences }: { audiences: Audience[] }) {
+function CheckNew({ audiences, mailboxCheck }: { audiences: Audience[]; mailboxCheck: boolean }) {
+  const [mailbox, setMailbox] = useState(false);
   const desktop = useIsDesktopApp();
   const limit = desktop ? DESKTOP_MAX_BULK_CONTACTS : WEB_MAX_VERIFY;
   const [text, setText] = useState("");
@@ -66,7 +68,7 @@ function CheckNew({ audiences }: { audiences: Audience[] }) {
     cancelled.current = false;
     setCheckedEmails(emails); setResults([]); setDone(0); setChecking(true);
     try {
-      await checkAddresses(emails, (count, all) => { setDone(count); setResults(all); }, cancelled);
+      await checkAddresses(emails, (count, all) => { setDone(count); setResults(all); }, cancelled, mailbox);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The check failed."); }
     finally { setChecking(false); }
   }
@@ -93,7 +95,7 @@ function CheckNew({ audiences }: { audiences: Audience[] }) {
   return <div className="grid gap-4">
     <div className={card}>
       <h2 className="text-[15px] font-semibold">Check addresses before you add them</h2>
-      <p className="mt-1 text-[14px] leading-6 text-muted">A free check that uses no credits. It flags addresses that are badly formatted, have a misspelled or non-existent domain, or a domain that can&apos;t receive email, plus throwaway and shared role addresses. It can&apos;t confirm that a particular mailbox exists.</p>
+      <p className="mt-1 text-[14px] leading-6 text-muted">A free check that uses no credits. It flags addresses that are badly formatted, have a misspelled or non-existent domain, or a domain that can&apos;t receive email, addresses that bounced before, plus throwaway and shared role addresses. &ldquo;Domain OK&rdquo; means nothing wrong was found, but it can&apos;t confirm that a particular mailbox exists.</p>
       <label className={`${label} mt-4`}>Email addresses
         <textarea value={text} onChange={(event) => setText(event.target.value)} disabled={checking || adding} rows={7} placeholder={"name@example.com\nother@example.com, third@example.com"} className="rounded-lg border border-line bg-white px-3 py-2 font-mono text-xs outline-none focus:border-[#93c5fd] dark:border-[#30302d] dark:bg-[#222220]" />
       </label>
@@ -101,6 +103,7 @@ function CheckNew({ audiences }: { audiences: Audience[] }) {
         <span className={overLimit ? "font-medium text-red-600" : "text-muted"}>{formatNumber(emails.length)} unique address{emails.length === 1 ? "" : "es"} found · limit {formatNumber(limit)}</span>
         <label className="cursor-pointer font-medium text-[#1e40af] hover:underline">Load file…<input type="file" accept=".txt,.csv,text/plain,text/csv" className="hidden" onChange={loadFile} disabled={checking || adding} /></label>
       </div>
+      {mailboxCheck && <MailboxOption checked={mailbox} onChange={setMailbox} disabled={checking || adding} />}
       <div className="mt-4 flex flex-wrap gap-2">
         {checking ? <button type="button" onClick={() => { cancelled.current = true; }} className="h-9 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600">Stop</button>
           : <button type="button" onClick={() => void start()} disabled={!emails.length || overLimit || adding} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white hover:bg-[#1e40af] disabled:opacity-50"><MailCheck size={13} /> Check {formatNumber(emails.length)} address{emails.length === 1 ? "" : "es"}</button>}
@@ -137,7 +140,8 @@ function CheckNew({ audiences }: { audiences: Audience[] }) {
 
 type SavedResult = EmailCheck & { contactId: string };
 
-function CheckSaved({ savedCount }: { savedCount: number }) {
+function CheckSaved({ savedCount, mailboxCheck }: { savedCount: number; mailboxCheck: boolean }) {
+  const [mailbox, setMailbox] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const [results, setResults] = useState<SavedResult[]>([]);
   const [done, setDone] = useState(0);
@@ -162,7 +166,7 @@ function CheckSaved({ savedCount }: { savedCount: number }) {
       for (let offset = 0; offset < list.length; offset += VERIFY_CHUNK) {
         if (cancelled.current) break;
         const chunk = list.slice(offset, offset + VERIFY_CHUNK);
-        const checkResponse = await fetch("/api/contacts/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: chunk }) });
+        const checkResponse = await fetch("/api/contacts/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: chunk, mailbox }) });
         const checked = await checkResponse.json();
         if (!checkResponse.ok) throw new Error(checked.error ?? "Could not check these contacts.");
         all.push(...checked.results); setResults([...all]);
@@ -181,6 +185,7 @@ function CheckSaved({ savedCount }: { savedCount: number }) {
   return <div className={card}>
     <h2 className="text-[15px] font-semibold">Check the contacts you already saved</h2>
     <p className="mt-1 text-[14px] leading-6 text-muted">Runs the same free check on all {formatNumber(savedCount)} saved contacts. Nothing is changed unless you choose to delete the undeliverable ones afterwards.</p>
+    {mailboxCheck && <MailboxOption checked={mailbox} onChange={setMailbox} disabled={running} />}
     <div className="mt-4 flex flex-wrap gap-2">
       {running ? <button type="button" onClick={() => { cancelled.current = true; }} className="h-9 rounded-lg border border-red-200 px-3 text-xs font-medium text-red-600">Stop</button>
         : <button type="button" onClick={() => void start()} disabled={!savedCount} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1d4ed8] px-4 text-xs font-medium text-white hover:bg-[#1e40af] disabled:opacity-50"><MailCheck size={13} /> {results.length ? "Check again" : `Check ${formatNumber(savedCount)} contact${savedCount === 1 ? "" : "s"}`}</button>}

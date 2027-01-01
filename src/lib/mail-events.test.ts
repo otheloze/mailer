@@ -13,6 +13,7 @@ describe("parseMailEvent", () => {
   it("blocks an address only for permanent bounces and complaints", () => {
     expect(parseMailEvent(event("Bounce", { bounce: { bounceType: "Permanent", bounceSubType: "General" } }))).toMatchObject({ type: "email.bounced", suppress: "bounced" });
     expect(parseMailEvent(event("Bounce", { bounce: { bounceType: "Permanent", bounceSubType: "OnAccountSuppressionList" } }))).toMatchObject({ type: "email.suppressed", suppress: "bounced" });
+    expect(parseMailEvent(event("Bounce", { bounce: { bounceType: "Permanent", bounceSubType: "EmailValidationSuppressed" } }))).toMatchObject({ type: "email.suppressed", suppress: null });
     expect(parseMailEvent(event("Bounce", { bounce: { bounceType: "Transient", bounceSubType: "MailboxFull" } }))).toMatchObject({ type: "email.failed", suppress: null });
     expect(parseMailEvent(event("Complaint", { complaint: { complaintFeedbackType: "abuse" } }))).toMatchObject({ type: "email.complained", suppress: "complained" });
     expect(parseMailEvent(event("Complaint", { complaint: { complaintFeedbackType: "not-spam" } }))).toBeNull();

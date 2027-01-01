@@ -59,7 +59,7 @@ export async function checkCampaignSend(
 
   try {
     const paused = await enforceSenderHealth(admin, userId, options.stop);
-    if (paused) return { error: `${PAUSED}: ${paused}. Contact support to have it reviewed.`, code: "sending_paused", status: 403 };
+    if (paused) return { error: `${PAUSED}: ${paused}. ${/bounced/.test(paused) ? "You can clean your contacts with Verify emails, then contact" : "Contact"} support to have it reviewed.`, code: "sending_paused", status: 403 };
   } catch (error) {
     return unavailable(error instanceof Error ? error.message : String(error));
   }

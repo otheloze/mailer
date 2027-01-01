@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EmailCheck } from "./email-check";
-import { countVerdicts, keepByPolicy } from "./email-verdicts";
+import { countVerdicts, hunterLeadStatus, keepByPolicy } from "./email-verdicts";
 
 const results: EmailCheck[] = [
   { email: "good@gmail.com", verdict: "ok", reason: "" },
@@ -23,6 +23,16 @@ describe("keepByPolicy", () => {
   it("works on row objects", () => {
     const rows = emails.map((email) => ({ email }));
     expect(keepByPolicy(rows, (row) => row.email, results, "skip_invalid")).toHaveLength(4);
+  });
+});
+
+describe("hunterLeadStatus", () => {
+  it("does not read undeliverable or invalid as good", () => {
+    expect(hunterLeadStatus("invalid", "undeliverable")).toBe("invalid");
+    expect(hunterLeadStatus(undefined, "undeliverable")).toBe("invalid");
+    expect(hunterLeadStatus("valid", "deliverable")).toBe("valid");
+    expect(hunterLeadStatus("accept_all", "risky")).toBe("risky");
+    expect(hunterLeadStatus("unknown")).toBe("unknown");
   });
 });
 

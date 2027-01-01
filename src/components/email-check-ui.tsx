@@ -17,18 +17,26 @@ export const VERDICT_COLORS: Record<EmailVerdict, string> = {
 type Progress = (done: number, results: EmailCheck[]) => void;
 
 /** Checks addresses that are not saved yet, 100 per request. Throws with a message saying how far it got. */
-export async function checkAddresses(emails: string[], onProgress?: Progress, cancelled?: { current: boolean }) {
+export async function checkAddresses(emails: string[], onProgress?: Progress, cancelled?: { current: boolean }, mailbox = false) {
   const all: EmailCheck[] = [];
   for (let offset = 0; offset < emails.length; offset += VERIFY_CHUNK) {
     if (cancelled?.current) break;
     const chunk = emails.slice(offset, offset + VERIFY_CHUNK);
-    const response = await fetch("/api/emails/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ emails: chunk }) });
+    const response = await fetch("/api/emails/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ emails: chunk, mailbox }) });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(`Checked ${formatNumber(offset)} before stopping: ${result.error ?? "the check failed."}`);
     all.push(...result.results);
     onProgress?.(Math.min(offset + chunk.length, emails.length), [...all]);
   }
   return all;
+}
+
+/** The customer's choice to add the paid mailbox check. */
+export function MailboxOption({ checked, onChange, disabled }: { checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  return <label className="mt-4 flex cursor-pointer items-start gap-2 rounded-lg border border-line p-3 text-[14px] leading-5 dark:border-[#30302d]">
+    <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="mt-1 accent-[#1d4ed8]" />
+    <span><strong className="font-medium">Also check each mailbox</strong> <span className="text-muted">(optional). Estimates whether the mailbox itself accepts email, which catches bounces the free check can&apos;t. Uses 1 discovery credit per address that passes the free check, each time you run it.</span></span>
+  </label>;
 }
 
 export function CheckBadge({ check }: { check: EmailCheck }) {

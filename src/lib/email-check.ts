@@ -75,6 +75,10 @@ export function checkEmailOffline(raw: string): EmailCheck | { email: string; do
     || labels.length < 2 || !labels.every((label) => DOMAIN_LABEL.test(label)) || !/^[a-z]{2,63}$/i.test(labels[labels.length - 1])) {
     return { email, verdict: "invalid", reason: "Not a valid email address" };
   }
+  // Google has never given out Gmail names outside these rules, so such an address always bounces.
+  if ((domain === "gmail.com" || domain === "googlemail.com") && !/^[a-z0-9]{6,30}$/.test(local.split("+")[0].replace(/\./g, ""))) {
+    return { email, verdict: "invalid", reason: "Not a possible Gmail address" };
+  }
   const typo = DOMAIN_TYPOS[domain];
   if (typo) return { email, verdict: "invalid", reason: `Domain looks misspelled`, suggestion: `${local}@${typo}` };
   if (isDisposableDomain(domain)) return { email, verdict: "risky", reason: "Throwaway (disposable) email domain" };
@@ -124,7 +128,7 @@ export async function checkEmails(emails: string[], lookup: DomainLookup = dnsDo
     if (mail === "no_mail") return { email: item.email, verdict: "invalid", reason: "Domain cannot receive email" };
     if (mail === "error") return { email: item.email, verdict: "unknown", reason: "Could not look up the domain, try again later" };
     if (item.flags) return { email: item.email, verdict: "risky", reason: item.flags.reason };
-    return { email: item.email, verdict: "ok", reason: "Domain accepts email" };
+    return { email: item.email, verdict: "ok", reason: "Domain accepts email, mailbox not confirmed" };
   });
 }
 

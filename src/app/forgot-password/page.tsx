@@ -2,7 +2,6 @@
 
 import { FormEvent, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { RECOVERY_COOKIE, RECOVERY_MAX_AGE_SECONDS } from "@/lib/password-recovery";
 import { AuthCard, AuthField, authButtonClass } from "@/components/auth-card";
 
 export default function ForgotPasswordPage() {
@@ -16,7 +15,6 @@ export default function ForgotPasswordPage() {
     setError("");
     const email = String(new FormData(event.currentTarget).get("email")).trim();
     try {
-      document.cookie = `${RECOVERY_COOKIE}=1; Max-Age=${RECOVERY_MAX_AGE_SECONDS}; Path=/; SameSite=Lax; Secure`;
       const { error: resetError } = await createClient().auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/auth/callback`,
       });

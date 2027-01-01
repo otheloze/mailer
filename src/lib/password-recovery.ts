@@ -1,7 +1,9 @@
-// A short-lived marker cookie tells /auth/callback that the emailed link it is
-// about to exchange is a password-recovery link, so it should land on the
-// "set a new password" page. A cookie is used instead of a `?next=` query on
-// the redirect URL because Supabase only honours redirect URLs that match its
-// allow-list, and this way the existing /auth/callback entry keeps working.
-export const RECOVERY_COOKIE = "mm_password_recovery";
-export const RECOVERY_MAX_AGE_SECONDS = 60 * 60;
+/**
+ * Whether the emailed link just exchanged for a session was a password-reset link.
+ * Supabase stores this with the request that caused the email, so a sign-up confirmation
+ * opened after an unused reset request is not mistaken for a reset. The field is missing
+ * from the library's types; password-recovery.test.ts checks that it is still there.
+ */
+export function isPasswordRecovery(data: object) {
+  return (data as { redirectType?: string | null }).redirectType === "recovery";
+}

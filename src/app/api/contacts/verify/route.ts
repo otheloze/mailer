@@ -2,13 +2,15 @@ import { z } from "zod";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { rateLimitResponse } from "@/lib/rate-limit";
-import { checkEmails } from "@/lib/email-check";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { verifyEmails } from "@/lib/email-history";
+import { checkMailboxes, mailboxCheckEnabled } from "@/lib/mailbox-check";
 
 export const runtime = "nodejs";
 
-const schema = z.object({ ids: z.array(z.string().uuid()).min(1).max(100) });
+const schema = z.object({ ids: z.array(z.string().uuid()).min(1).max(100), mailbox: z.boolean().optional() });
 
-/** Free email check (syntax + DNS) for up to 100 of the signed-in user's contacts. No paid service is called. */
+/** Free email check (syntax, DNS and past bounces) for up to 100 of the signed-in user's contacts. With `mailbox`, also runs the paid mailbox check. */
 export async function POST(request: Request) {
   const supabase = await createClient();
   if (!supabase) return NextResponse.json({ error: "Supabase is not configured." }, { status: 503 });
@@ -30,6 +32,17 @@ export async function POST(request: Request) {
     const addresses = contact.contact_emails?.length ? contact.contact_emails.map((item) => item.email) : [contact.email];
     for (const email of new Set(addresses)) owners.push({ contactId: contact.id, email });
   }
-  const checks = await checkEmails(owners.map((owner) => owner.email));
-  return NextResponse.json({ results: checks.map((check, index) => ({ ...check, contactId: owners[index].contactId })) });
+  try {
+    let checks = await verifyEmails(createAdminClient(), owners.map((owner) => owner.email));
+    if (input.data.mailbox) {
+      if (!mailboxCheckEnabled()) return NextResponse.json({ error: "The mailbox check is not available yet." }, { status: 503 });
+      const deep = await checkMailboxes(supabase, user.id, checks);
+      if (deep.error) return NextResponse.json({ error: deep.error }, { status: /credit|subscription|account/i.test(deep.error) && !/not charged/.test(deep.error) ? 402 : 503 });
+      checks = deep.results;
+    }
+    return NextResponse.json({ results: checks.map((check, index) => ({ ...check, contactId: owners[index].contactId })) });
+  } catch (error) {
+    console.error("Email check failed:", error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: "The email check is unavailable right now. Please try again shortly." }, { status: 503 });
+  }
 }

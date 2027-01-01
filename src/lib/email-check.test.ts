@@ -40,6 +40,11 @@ describe("checkEmails", () => {
     expect(lookup).not.toHaveBeenCalled();
   });
 
+  it("rejects names Gmail does not allow, but not on other domains", async () => {
+    const results = await checkEmails(["abc@gmail.com", "jane_doe@gmail.com", "j.a.n.e@gmail.com", "jane.doe+news@gmail.com", "abc@example.com"], fakeDns({}));
+    expect(results.map((item) => item.verdict)).toEqual(["invalid", "invalid", "invalid", "ok", "ok"]);
+  });
+
   it("flags misspelled provider domains and suggests the fix", async () => {
     const [result] = await checkEmails(["sam@gmial.com"], fakeDns({}));
     expect(result).toMatchObject({ verdict: "invalid", suggestion: "sam@gmail.com" });

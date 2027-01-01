@@ -22,14 +22,17 @@ export async function POST(request: Request) {
   const input = schema.safeParse(await request.json().catch(() => null));
   if (!input.success) return NextResponse.json({ error: input.error.issues[0]?.message ?? "Send up to 100 addresses at a time." }, { status: 400 });
   try {
-    let checks = await verifyEmails(createAdminClient(), input.data.emails);
+    const admin = createAdminClient();
+    let warning: string | null = null;
+    let checks = await verifyEmails(admin, input.data.emails);
     if (input.data.mailbox) {
       if (!mailboxCheckEnabled()) return NextResponse.json({ error: "The mailbox check is not available yet." }, { status: 503 });
-      const deep = await checkMailboxes(supabase, user.id, checks);
+      const deep = await checkMailboxes(supabase, admin, user.id, checks);
       if (deep.error) return NextResponse.json({ error: deep.error }, { status: /credit|subscription|account/i.test(deep.error) && !/not charged/.test(deep.error) ? 402 : 503 });
       checks = deep.results;
+      warning = deep.warning;
     }
-    return NextResponse.json({ results: checks });
+    return NextResponse.json({ results: checks, warning });
   } catch (error) {
     console.error("Email check failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "The email check is unavailable right now. Please try again shortly." }, { status: 503 });

@@ -244,3 +244,17 @@ describe("events", () => {
     expect((await one("select reason from email_suppressions where email = 'other@example.com'")).reason).toBe("complained");
   });
 });
+
+describe("free mailbox checks", () => {
+  const claim = async (user: string, count: number) => (await one("select public.claim_free_mailbox_checks($1, $2, 50) n", [user, count])).n;
+  it("stop at the allowance, can be returned, and need an active plan", async () => {
+    const member = "00000000-0000-4000-8000-0000000000a1", visitor = "00000000-0000-4000-8000-0000000000a2";
+    await db.exec(`insert into auth.users (id, email, raw_app_meta_data) values ('${member}', 'member@example.com', '{"role":"demo"}'), ('${visitor}', 'visitor@example.com', '{}')`);
+    expect(await claim(member, 40)).toBe(40);
+    expect(await claim(member, 40)).toBe(10);
+    expect(await claim(member, 1)).toBe(0);
+    await db.query("select public.return_free_mailbox_checks($1, 5)", [member]);
+    expect(await claim(member, 40)).toBe(5);
+    expect(await claim(visitor, 10)).toBe(0);
+  });
+});

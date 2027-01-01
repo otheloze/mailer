@@ -3,7 +3,7 @@
 import { Download } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
 import type { EmailCheck, EmailVerdict } from "@/lib/email-check";
-import { countVerdicts, VERDICT_LABELS, VERDICTS, type KeepPolicy } from "@/lib/email-verdicts";
+import { countVerdicts, FREE_MAILBOX_CHECKS, MAILBOX_CHECK_CREDITS, VERDICT_LABELS, VERDICTS, type KeepPolicy } from "@/lib/email-verdicts";
 
 export const VERIFY_CHUNK = 100;
 
@@ -27,15 +27,16 @@ export async function checkAddresses(emails: string[], onProgress?: Progress, ca
     if (!response.ok) throw new Error(`Checked ${formatNumber(offset)} before stopping: ${result.error ?? "the check failed."}`);
     all.push(...result.results);
     onProgress?.(Math.min(offset + chunk.length, emails.length), [...all]);
+    if (result.warning) throw new Error(result.warning);
   }
   return all;
 }
 
 /** The customer's choice to add the paid mailbox check. */
-export function MailboxOption({ checked, onChange, disabled }: { checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+export function MailboxOption({ freeLeft, checked, onChange, disabled }: { freeLeft: number; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
   return <label className="mt-4 flex cursor-pointer items-start gap-2 rounded-lg border border-line p-3 text-[14px] leading-5 dark:border-[#30302d]">
     <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="mt-1 accent-[#1d4ed8]" />
-    <span><strong className="font-medium">Also check each mailbox</strong> <span className="text-muted">(optional). Estimates whether the mailbox itself accepts email, which catches bounces the free check can&apos;t. Uses 1 discovery credit per address that passes the free check, each time you run it.</span></span>
+    <span><strong className="font-medium">Also check each mailbox</strong> <span className="text-muted">(optional). Checks whether the mailbox itself seems to exist, which catches bounces the free check can&apos;t. Your first {FREE_MAILBOX_CHECKS} are free ({freeLeft} left), then each address that passes the free check uses {MAILBOX_CHECK_CREDITS} email credits, every time you run it.</span></span>
   </label>;
 }
 

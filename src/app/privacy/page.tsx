@@ -98,6 +98,7 @@ export default function PrivacyPage() {
         <ul className={list}>
           <li><strong>Supabase:</strong> database and sign-in.</li>
           <li><strong>Amazon Web Services (Amazon SES):</strong> sending and tracking emails.</li>
+          <li><strong>Bouncer (usebouncer.com):</strong> checking whether an email address can receive mail, only when you choose the optional mailbox check.</li>
           <li><strong>PayPal and Paystack:</strong> payments.</li>
           <li><strong>Hunter:</strong> business email discovery and verification you request.</li>
           <li><strong>Anthropic:</strong> the support assistant answers the messages you send it.</li>

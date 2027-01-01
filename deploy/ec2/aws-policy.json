@@ -4,7 +4,7 @@
     {
       "Sid": "SendEmail",
       "Effect": "Allow",
-      "Action": ["ses:SendEmail", "ses:SendRawEmail", "ses:GetAccount", "ses:GetEmailIdentity", "ses:CreateEmailIdentity", "ses:GetEmailAddressInsights"],
+      "Action": ["ses:SendEmail", "ses:SendRawEmail", "ses:GetAccount", "ses:GetEmailIdentity", "ses:CreateEmailIdentity"],
       "Resource": "*"
     },
     {

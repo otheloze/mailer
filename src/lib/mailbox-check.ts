@@ -1,31 +1,35 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { GetEmailAddressInsightsCommand } from "@aws-sdk/client-sesv2";
 import { reserveCredits, settleCredits } from "./credits";
-import { getMailClient } from "./email";
 import type { EmailCheck } from "./email-check";
 import { FREE_MAILBOX_CHECKS, MAILBOX_CHECK_CREDITS } from "./email-verdicts";
 
-/** Off until the server's AWS role allows ses:GetEmailAddressInsights. Amazon charges $0.01 for every address. */
-export const mailboxCheckEnabled = () => process.env.MAILBOX_CHECK_ENABLED === "true";
+/** Off until the customer-facing check is switched on. Each address checked uses one Bouncer credit. */
+export const mailboxCheckEnabled = () => process.env.MAILBOX_CHECK_ENABLED === "true" && Boolean(process.env.BOUNCER_API_KEY);
 
-export type Confidence = "LOW" | "MEDIUM" | "HIGH";
-export type MailboxLookup = (email: string) => Promise<Confidence | null>;
+export type MailboxResult = "deliverable" | "risky" | "undeliverable";
+/** null means Bouncer could not tell; it does not charge for those, and neither do we. */
+export type MailboxLookup = (email: string) => Promise<MailboxResult | null>;
 
 /**
- * Amazon's confidence that the mailbox exists. Its overall "IsValid" score is no use here: tested on 2027-01-01
- * with 200 known addresses, it rated 98 of 100 bounced ones MEDIUM. MailboxExists was LOW for all 100 of them
- * and for 1 of 98 delivered ones.
+ * Bouncer's real-time check. Tested on 2027-01-01 with 100 addresses: 24 of 25 invented ones were undeliverable,
+ * none of 25 delivered ones, and 32 of 50 that had bounced before. Amazon's own check could not spot invented ones.
  */
-const sesLookup: MailboxLookup = async (email) => {
-  const { MailboxValidation } = await getMailClient().send(new GetEmailAddressInsightsCommand({ EmailAddress: email }));
-  return (MailboxValidation?.Evaluations?.MailboxExists?.ConfidenceVerdict as Confidence | undefined) ?? null;
+export const bouncerLookup: MailboxLookup = async (email) => {
+  const response = await fetch(`https://api.usebouncer.com/v1.1/email/verify?${new URLSearchParams({ email, timeout: "10" })}`, {
+    headers: { "x-api-key": process.env.BOUNCER_API_KEY ?? "" }, signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw new Error(`Bouncer answered ${response.status}`);
+  const { status } = await response.json() as { status?: string };
+  return status === "deliverable" || status === "risky" || status === "undeliverable" ? status : null;
 };
 
-export function applyConfidence(check: EmailCheck, exists: Confidence | null): EmailCheck {
-  if (!exists) return check;
-  if (exists === "LOW") return { ...check, verdict: "invalid", reason: "Mailbox check: this mailbox probably does not exist" };
+export function applyResult(check: EmailCheck, result: MailboxResult | null): EmailCheck {
+  if (!result) return check;
+  if (result === "undeliverable") return { ...check, verdict: "invalid", reason: "Mailbox check: this address cannot receive email" };
   // A shared or throwaway inbox stays risky even when it exists.
-  return check.verdict === "risky" ? check : { ...check, verdict: "ok", reason: "Mailbox check: mailbox found" };
+  if (check.verdict === "risky") return check;
+  if (result === "risky") return { ...check, verdict: "risky", reason: "Mailbox check: delivery to this address is uncertain" };
+  return { ...check, verdict: "ok", reason: "Mailbox check: mailbox found" };
 }
 
 export type Allowance = { claim: (userId: string, count: number) => Promise<number>; giveBack: (userId: string, count: number) => Promise<void> };
@@ -51,12 +55,12 @@ export async function freeChecksLeft(admin: SupabaseClient, userId: string) {
 
 /**
  * The optional paid layer, for addresses that passed the free checks. Free checks are used first, then email credits.
- * Without enough credits only the free ones run, and `warning` says so. Addresses Amazon could not check
+ * Without enough credits only the free ones run, and `warning` says so. Addresses Bouncer could not check
  * keep their free result and are not charged.
  */
 export async function checkMailboxes(
   supabase: SupabaseClient, admin: SupabaseClient, userId: string, checks: EmailCheck[],
-  { lookup = sesLookup, credits = { reserve: reserveCredits, settle: settleCredits }, allowance = freeChecks(admin), concurrency = 5, timeoutMs = 40_000 }: { lookup?: MailboxLookup; credits?: Credits; allowance?: Allowance; concurrency?: number; timeoutMs?: number } = {},
+  { lookup = bouncerLookup, credits = { reserve: reserveCredits, settle: settleCredits }, allowance = freeChecks(admin), concurrency = 10, timeoutMs = 40_000 }: { lookup?: MailboxLookup; credits?: Credits; allowance?: Allowance; concurrency?: number; timeoutMs?: number } = {},
 ): Promise<{ results: EmailCheck[]; error: string | null; warning: string | null }> {
   let emails = [...new Set(checks.filter((check) => check.verdict !== "invalid").map((check) => check.email))];
   if (!emails.length) return { results: checks, error: null, warning: null };
@@ -75,7 +79,7 @@ export async function checkMailboxes(
     }
   }
 
-  const found = new Map<string, Confidence>();
+  const found = new Map<string, MailboxResult>();
   const deadline = Date.now() + timeoutMs;
   let next = 0;
   let failure = "";
@@ -83,8 +87,8 @@ export async function checkMailboxes(
     while (next < emails.length && Date.now() < deadline) {
       const email = emails[next++];
       try {
-        const confidence = await lookup(email);
-        if (confidence) found.set(email, confidence);
+        const result = await lookup(email);
+        if (result) found.set(email, result);
       } catch (error) { failure = error instanceof Error ? error.message : String(error); }
     }
   }));
@@ -96,5 +100,5 @@ export async function checkMailboxes(
     if (settleError) console.error("Could not settle mailbox check credits:", settleError);
   }
   if (!found.size) return { results: checks, error: "The mailbox check is unavailable right now. You were not charged.", warning: null };
-  return { results: checks.map((check) => applyConfidence(check, found.get(check.email) ?? null)), error: null, warning };
+  return { results: checks.map((check) => applyResult(check, found.get(check.email) ?? null)), error: null, warning };
 }

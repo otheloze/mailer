@@ -8,9 +8,8 @@ export const VERDICT_LABELS: Record<EmailVerdict, string> = { ok: "Domain OK", r
 /** What to add after a check: drop undeliverable, keep only "Domain OK" (plus unchecked "Unknown"), or keep everything. */
 export type KeepPolicy = "skip_invalid" | "only_good" | "all";
 
-/** Each customer's free mailbox checks, and the email credits (about $0.001 each) charged per check after that. */
+/** Paid mailbox checks each customer gets free. */
 export const FREE_MAILBOX_CHECKS = 50;
-export const MAILBOX_CHECK_CREDITS = 20;
 
 const normalize = (email: string) => email.trim().toLowerCase();
 

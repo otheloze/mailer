@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyPaystackSignature, verifyPaystackTransaction } from "@/lib/payment-providers";
 import { markLeadOrderPaid } from "@/lib/lead-orders";
+import { settleCheckOrder } from "@/lib/check-orders";
 
 type PaystackEvent = {
   event?: string;
@@ -47,7 +48,11 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (paymentError) return NextResponse.json({ error: paymentError.message }, { status: 500 });
   if (!payment) {
-    // Not a package purchase: it may be a lead data order.
+    // Not a package purchase: it may be a pack of mailbox checks or a lead data order.
+    const checks = await settleCheckOrder(admin, "paystack", reference).catch(() => null);
+    if (checks === null) return NextResponse.json({ error: "Could not apply the check pack payment." }, { status: 500 });
+    if (checks === "paid" || checks === "pending") return NextResponse.json({ received: true });
+    if (checks === "mismatch") return NextResponse.json({ error: "Paid amount does not match the order." }, { status: 400 });
     const lead = await markLeadOrderPaid(admin, {
       provider: "paystack",
       reference,

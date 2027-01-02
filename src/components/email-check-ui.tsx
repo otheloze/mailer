@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { Download } from "lucide-react";
 import { formatNumber } from "@/lib/utils";
+import { CHECK_PACKS } from "@/lib/check-packs";
 import type { EmailCheck, EmailVerdict } from "@/lib/email-check";
-import { countVerdicts, FREE_MAILBOX_CHECKS, MAILBOX_CHECK_CREDITS, VERDICT_LABELS, VERDICTS, type KeepPolicy } from "@/lib/email-verdicts";
+import { countVerdicts, FREE_MAILBOX_CHECKS, VERDICT_LABELS, VERDICTS, type KeepPolicy } from "@/lib/email-verdicts";
 
 export const VERIFY_CHUNK = 100;
 
@@ -17,8 +19,9 @@ export const VERDICT_COLORS: Record<EmailVerdict, string> = {
 type Progress = (done: number, results: EmailCheck[]) => void;
 
 /** Checks addresses that are not saved yet, 100 per request. Throws with a message saying how far it got. */
-export async function checkAddresses(emails: string[], onProgress?: Progress, cancelled?: { current: boolean }, mailbox = false) {
+export async function checkAddresses(emails: string[], onProgress?: Progress, cancelled?: { current: boolean }, mailbox = false, onUnchecked?: (count: number) => void) {
   const all: EmailCheck[] = [];
+  let unchecked = 0;
   for (let offset = 0; offset < emails.length; offset += VERIFY_CHUNK) {
     if (cancelled?.current) break;
     const chunk = emails.slice(offset, offset + VERIFY_CHUNK);
@@ -27,17 +30,54 @@ export async function checkAddresses(emails: string[], onProgress?: Progress, ca
     if (!response.ok) throw new Error(`Checked ${formatNumber(offset)} before stopping: ${result.error ?? "the check failed."}`);
     all.push(...result.results);
     onProgress?.(Math.min(offset + chunk.length, emails.length), [...all]);
+    unchecked += result.unchecked ?? 0;
+    onUnchecked?.(unchecked);
     if (result.warning) throw new Error(result.warning);
   }
   return all;
 }
 
-/** The customer's choice to add the paid mailbox check. */
-export function MailboxOption({ freeLeft, checked, onChange, disabled }: { freeLeft: number; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
-  return <label className="mt-4 flex cursor-pointer items-start gap-2 rounded-lg border border-line p-3 text-[14px] leading-5 dark:border-[#30302d]">
-    <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="mt-1 accent-[#1d4ed8]" />
-    <span><strong className="font-medium">Also check each mailbox</strong> <span className="text-muted">(optional). Checks whether the mailbox itself seems to exist, which catches bounces the free check can&apos;t. Your first {FREE_MAILBOX_CHECKS} are free ({freeLeft} left), then each address that passes the free check uses {MAILBOX_CHECK_CREDITS} email credits, every time you run it.</span></span>
-  </label>;
+export type Balance = { free: number; paid: number };
+
+export const uncheckedNote = (count: number) => `${formatNumber(count)} address${count === 1 ? "" : "es"} could not be checked by the paid check and kept the free result. You were not charged for ${count === 1 ? "it" : "them"}.`;
+
+const option = "flex cursor-pointer items-start gap-2 rounded-lg border p-3 text-[14px] leading-5";
+const badge = "rounded-full px-2 py-0.5 text-[11px] font-semibold";
+
+/** Lets the customer pick the free check or the paid one, and buy more paid checks. */
+export function CheckerChoice({ balance, checked, onChange, disabled }: { balance: Balance; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  const [buying, setBuying] = useState("");
+  const [error, setError] = useState("");
+  async function buy(pack: string, provider: "paypal" | "paystack") {
+    setBuying(`${pack}-${provider}`); setError("");
+    try {
+      const response = await fetch("/api/checks/checkout", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pack, provider }) });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.url) throw new Error(result.error ?? "Could not start the payment.");
+      window.location.href = result.url;
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not start the payment."); setBuying(""); }
+  }
+  const choice = (paid: boolean) => `${option} ${checked === paid ? "border-[#1d4ed8] bg-[#eef3ff] dark:bg-[#1a2440]" : "border-line dark:border-[#30302d]"}`;
+  const price = "h-8 rounded-lg border border-line bg-white px-3 text-xs font-medium hover:bg-[#fafaf8] disabled:opacity-50 dark:border-[#30302d] dark:bg-[#222220]";
+  return <div className="mt-4 grid gap-2">
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label className={choice(false)}><input type="radio" checked={!checked} disabled={disabled} onChange={() => onChange(false)} className="mt-1 accent-[#1d4ed8]" />
+        <span><strong className="font-medium">Free check</strong> <span className={`${badge} bg-[#eaf7f1] text-[#26815f]`}>FREE</span><span className="mt-1 block text-muted">Format, domain, past bounces and throwaway addresses. Cannot tell whether a mailbox exists.</span></span></label>
+      <label className={choice(true)}><input type="radio" checked={checked} disabled={disabled} onChange={() => onChange(true)} className="mt-1 accent-[#1d4ed8]" />
+        <span><strong className="font-medium">Paid mailbox check</strong> <span className={`${badge} bg-amber-100 text-amber-900`}>PAID</span><span className="mt-1 block text-muted">Also checks whether the mailbox can receive email, which catches more bounces. You have {formatNumber(balance.paid)} paid and {formatNumber(balance.free)} of {FREE_MAILBOX_CHECKS} trial checks left. Each address uses one check, every time.</span></span></label>
+    </div>
+    {checked && <div className="rounded-lg border border-line p-3 dark:border-[#30302d]">
+      <p className="text-[14px] font-medium">Buy paid checks</p>
+      <ul className="mt-2 grid gap-2">
+        {CHECK_PACKS.map((pack) => <li key={pack.id} className="flex flex-wrap items-center gap-2 text-[14px]">
+          <span className="min-w-[110px] tabular-nums">{formatNumber(pack.checks)} checks</span>
+          <button type="button" className={price} disabled={!!buying || disabled} onClick={() => void buy(pack.id, "paystack")}>{buying === `${pack.id}-paystack` ? "Opening…" : `Paystack ₦${formatNumber(pack.priceKobo / 100)}`}</button>
+          <button type="button" className={price} disabled={!!buying || disabled} onClick={() => void buy(pack.id, "paypal")}>{buying === `${pack.id}-paypal` ? "Opening…" : `PayPal $${(pack.priceCents / 100).toFixed(2)}`}</button>
+        </li>)}
+      </ul>
+      {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
+    </div>}
+  </div>;
 }
 
 export function CheckBadge({ check }: { check: EmailCheck }) {

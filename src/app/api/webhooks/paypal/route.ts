@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPayPalAccessToken, parseMoneyToMinor, paypalApiBase } from "@/lib/payment-providers";
 import { confirmPayPalLeadOrder, markLeadOrderPaid } from "@/lib/lead-orders";
+import { settleCheckOrder } from "@/lib/check-orders";
 
 type PayPalEvent = {
   id?: string;
@@ -81,7 +82,11 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (paymentError) return NextResponse.json({ error: paymentError.message }, { status: 500 });
   if (!payment) {
-    // Not a package purchase: it may be a lead data order.
+    // Not a package purchase: it may be a pack of mailbox checks or a lead data order.
+    const checks = await settleCheckOrder(admin, "paypal", orderId).catch(() => null);
+    if (checks === null) return NextResponse.json({ error: "Could not apply the check pack payment." }, { status: 500 });
+    if (checks === "paid" || checks === "pending") return NextResponse.json({ received: true });
+    if (checks === "mismatch") return NextResponse.json({ error: "PayPal capture does not match the order." }, { status: 400 });
     const { data: leadOrder, error: leadError } = await admin.from("lead_data_orders")
       .select("id").eq("payment_provider", "paypal").eq("provider_reference", orderId).maybeSingle();
     if (leadError) return NextResponse.json({ error: leadError.message }, { status: 500 });

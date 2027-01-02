@@ -72,7 +72,7 @@ type PayPalOrder = {
  * Looks up a PayPal order (capturing it if the buyer approved it) and returns
  * the completed capture, or `pending` if the buyer has not finished paying.
  */
-export async function confirmPayPalLeadOrder(token: string, orderId: string, leadOrderId: string): Promise<
+export async function confirmPayPalLeadOrder(token: string, orderId: string, leadOrderId: string, customId = leadOrderCustomId(leadOrderId)): Promise<
   | { status: "completed"; amountMinor: number | null; currency: string | undefined; paidAt: string | undefined }
   | { status: "pending" }
   | { status: "invalid"; message: string }
@@ -97,7 +97,7 @@ export async function confirmPayPalLeadOrder(token: string, orderId: string, lea
     order = capture.ok && captured?.id ? captured : await getOrder();
   }
   const unit = order.purchase_units?.[0];
-  if (unit?.custom_id && unit.custom_id !== leadOrderCustomId(leadOrderId)) return { status: "invalid", message: "PayPal order does not belong to this purchase." };
+  if (unit?.custom_id && unit.custom_id !== customId) return { status: "invalid", message: "PayPal order does not belong to this purchase." };
   const completed = unit?.payments?.captures?.find((item) => item.status === "COMPLETED");
   if (order.status !== "COMPLETED" || !completed) return { status: "pending" };
   return {

@@ -24,15 +24,17 @@ export async function POST(request: Request) {
   try {
     const admin = createAdminClient();
     let warning: string | null = null;
+    let unchecked = 0;
     let checks = await verifyEmails(admin, input.data.emails);
     if (input.data.mailbox) {
       if (!mailboxCheckEnabled()) return NextResponse.json({ error: "The mailbox check is not available yet." }, { status: 503 });
-      const deep = await checkMailboxes(supabase, admin, user.id, checks);
-      if (deep.error) return NextResponse.json({ error: deep.error }, { status: /credit|subscription|account/i.test(deep.error) && !/not charged/.test(deep.error) ? 402 : 503 });
+      const deep = await checkMailboxes(admin, user.id, checks);
+      if (deep.error) return NextResponse.json({ error: deep.error }, { status: /no paid checks/.test(deep.error) ? 402 : 503 });
       checks = deep.results;
       warning = deep.warning;
+      unchecked = deep.unchecked;
     }
-    return NextResponse.json({ results: checks, warning });
+    return NextResponse.json({ results: checks, warning, unchecked });
   } catch (error) {
     console.error("Email check failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "The email check is unavailable right now. Please try again shortly." }, { status: 503 });

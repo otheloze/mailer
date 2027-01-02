@@ -1,10 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { reserveCredits, settleCredits } from "./credits";
 import type { EmailCheck } from "./email-check";
-import { FREE_MAILBOX_CHECKS, MAILBOX_CHECK_CREDITS } from "./email-verdicts";
+import { FREE_MAILBOX_CHECKS } from "./email-verdicts";
 
 /** Off until the customer-facing check is switched on. Each address checked uses one Bouncer credit. */
 export const mailboxCheckEnabled = () => process.env.MAILBOX_CHECK_ENABLED === "true" && Boolean(process.env.BOUNCER_API_KEY);
+
+/** Checks left on our Bouncer account; 0 if it cannot be read. */
+export async function bouncerCredits() {
+  try {
+    const response = await fetch("https://api.usebouncer.com/v1.1/credits", { headers: { "x-api-key": process.env.BOUNCER_API_KEY ?? "" }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+    return response.ok ? Number((await response.json() as { credits?: number }).credits ?? 0) : 0;
+  } catch { return 0; }
+}
 
 export type MailboxResult = "deliverable" | "risky" | "undeliverable";
 /** null means Bouncer could not tell; it does not charge for those, and neither do we. */
@@ -32,52 +39,43 @@ export function applyResult(check: EmailCheck, result: MailboxResult | null): Em
   return { ...check, verdict: "ok", reason: "Mailbox check: mailbox found" };
 }
 
-export type Allowance = { claim: (userId: string, count: number) => Promise<number>; giveBack: (userId: string, count: number) => Promise<void> };
-type Credits = { reserve: typeof reserveCredits; settle: typeof settleCredits };
+export type Claimed = { free: number; paid: number };
+export type Allowance = { claim: (userId: string, count: number) => Promise<Claimed>; giveBack: (userId: string, unused: Claimed) => Promise<void> };
 
-const freeChecks = (admin: SupabaseClient): Allowance => ({
+const allowanceFrom = (admin: SupabaseClient): Allowance => ({
   claim: async (userId, count) => {
-    const { data, error } = await admin.rpc("claim_free_mailbox_checks", { p_user_id: userId, p_count: count, p_allowance: FREE_MAILBOX_CHECKS });
-    if (error) throw new Error(`Could not read the free mailbox checks: ${error.message}`);
-    return Number(data ?? 0);
+    const { data, error } = await admin.rpc("claim_mailbox_checks", { p_user_id: userId, p_count: count, p_allowance: FREE_MAILBOX_CHECKS });
+    if (error) throw new Error(`Could not read the mailbox check balance: ${error.message}`);
+    return data as Claimed;
   },
-  giveBack: async (userId, count) => {
-    const { error } = await admin.rpc("return_free_mailbox_checks", { p_user_id: userId, p_count: count });
-    if (error) console.error("Could not return free mailbox checks:", error.message);
+  giveBack: async (userId, { free, paid }) => {
+    const { error } = await admin.rpc("return_mailbox_checks", { p_user_id: userId, p_free: free, p_paid: paid });
+    if (error) console.error("Could not return mailbox checks:", error.message);
   },
 });
 
-/** Free checks the customer still has. */
-export async function freeChecksLeft(admin: SupabaseClient, userId: string) {
-  const { data } = await admin.from("mailbox_check_allowance").select("used").eq("user_id", userId).maybeSingle();
-  return Math.max(0, FREE_MAILBOX_CHECKS - Number(data?.used ?? 0));
+/** Free and bought checks the customer still has. */
+export async function checkBalance(admin: SupabaseClient, userId: string) {
+  const { data } = await admin.from("mailbox_check_allowance").select("*").eq("user_id", userId).maybeSingle();
+  return { free: Math.max(0, FREE_MAILBOX_CHECKS - Number(data?.used ?? 0)), paid: Number(data?.paid ?? 0) };
 }
 
 /**
- * The optional paid layer, for addresses that passed the free checks. Free checks are used first, then email credits.
- * Without enough credits only the free ones run, and `warning` says so. Addresses Bouncer could not check
- * keep their free result and are not charged.
+ * The optional paid check, for addresses that passed the free one. Free checks are used first, then bought ones.
+ * `warning` says the balance ran out. `unchecked` counts addresses Bouncer could not check: they keep their
+ * free result and are not charged.
  */
 export async function checkMailboxes(
-  supabase: SupabaseClient, admin: SupabaseClient, userId: string, checks: EmailCheck[],
-  { lookup = bouncerLookup, credits = { reserve: reserveCredits, settle: settleCredits }, allowance = freeChecks(admin), concurrency = 10, timeoutMs = 40_000 }: { lookup?: MailboxLookup; credits?: Credits; allowance?: Allowance; concurrency?: number; timeoutMs?: number } = {},
-): Promise<{ results: EmailCheck[]; error: string | null; warning: string | null }> {
-  let emails = [...new Set(checks.filter((check) => check.verdict !== "invalid").map((check) => check.email))];
-  if (!emails.length) return { results: checks, error: null, warning: null };
-  const free = await allowance.claim(userId, emails.length);
-  const key = `mailbox-check:${userId}:${crypto.randomUUID()}`;
-  let paid = emails.length - free;
-  let warning: string | null = null;
-  if (paid > 0) {
-    const reservation = await credits.reserve(supabase, "email_sending", paid * MAILBOX_CHECK_CREDITS, key, `Mailbox check: ${paid} addresses`);
-    if (reservation.error) {
-      const message = /insufficient/i.test(reservation.error) ? `Not enough email credits: each mailbox check uses ${MAILBOX_CHECK_CREDITS}.` : reservation.error;
-      if (!free) return { results: checks, error: message, warning: null };
-      warning = `${free} mailbox${free === 1 ? " was" : "es were"} checked with your free checks. ${message}`;
-      emails = emails.slice(0, free);
-      paid = 0;
-    }
-  }
+  admin: SupabaseClient, userId: string, checks: EmailCheck[],
+  { lookup = bouncerLookup, allowance = allowanceFrom(admin), concurrency = 10, timeoutMs = 40_000 }: { lookup?: MailboxLookup; allowance?: Allowance; concurrency?: number; timeoutMs?: number } = {},
+): Promise<{ results: EmailCheck[]; error: string | null; warning: string | null; unchecked: number }> {
+  const all = [...new Set(checks.filter((check) => check.verdict !== "invalid").map((check) => check.email))];
+  if (!all.length) return { results: checks, error: null, warning: null, unchecked: 0 };
+  const claimed = await allowance.claim(userId, all.length);
+  const total = claimed.free + claimed.paid;
+  if (!total) return { results: checks, error: "You have no paid checks left. Buy a pack to continue.", warning: null, unchecked: 0 };
+  const emails = all.slice(0, total);
+  const warning = total < all.length ? `Your checks ran out: ${total} more address${total === 1 ? " was" : "es were"} checked. Buy a pack to check the rest.` : null;
 
   const found = new Map<string, MailboxResult>();
   const deadline = Date.now() + timeoutMs;
@@ -93,12 +91,9 @@ export async function checkMailboxes(
     }
   }));
   if (failure) console.error("Some mailbox checks failed:", failure);
-  const freeUsed = Math.min(free, found.size);
-  if (freeUsed < free) await allowance.giveBack(userId, free - freeUsed);
-  if (paid > 0) {
-    const settleError = await credits.settle(userId, key, (found.size - freeUsed) * MAILBOX_CHECK_CREDITS);
-    if (settleError) console.error("Could not settle mailbox check credits:", settleError);
-  }
-  if (!found.size) return { results: checks, error: "The mailbox check is unavailable right now. You were not charged.", warning: null };
-  return { results: checks.map((check) => applyResult(check, found.get(check.email) ?? null)), error: null, warning };
+  const freeUsed = Math.min(claimed.free, found.size);
+  const unused = { free: claimed.free - freeUsed, paid: claimed.paid - (found.size - freeUsed) };
+  if (unused.free || unused.paid) await allowance.giveBack(userId, unused);
+  if (!found.size) return { results: checks, error: "The paid check is unavailable right now. You were not charged.", warning: null, unchecked: 0 };
+  return { results: checks.map((check) => applyResult(check, found.get(check.email) ?? null)), error: null, warning, unchecked: emails.length - found.size };
 }
